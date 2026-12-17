@@ -19,12 +19,27 @@ export default function robots(): MetadataRoute.Robots {
           "/api/messages/",
           "/api/payment/",
           "/api/coupons/verify",
+          "/api/notes/",
           // Security honeypots: keep honest crawlers away (attackers ignore
           // robots.txt - that is exactly who these are instrumented for).
           "/api/backup",
           "/api/debug",
           "/api/db-init",
           "/api/v1/",
+          // Gated HTML surfaces (audit fix): admin/staff dashboards and
+          // authenticated areas render thin auth-gate shells for crawlers -
+          // keep them out of the index. The bridge also emits per-page
+          // noindex as belt-and-braces.
+          "/admin-dashboard",
+          "/admin-",
+          "/cms",
+          "/school-dashboard",
+          "/instructor-dashboard",
+          "/dashboard",
+          "/messaging",
+          "/parent-portal",
+          "/receipt/",
+          "/status",
         ],
       },
     ],

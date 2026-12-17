@@ -10,6 +10,10 @@ export const runtime = "nodejs"
  *
  * Returns the full certificate + the attempt's domainScores for the
  * progress report.
+ *
+ * REVOKED certificates 404 here: this endpoint feeds the printable PDF
+ * surface, and a dead credential must never render as a clean document.
+ * The verify card (/verify/<id>) remains the honest revoked surface.
  */
 export const GET = withErrorHandler(async (_req, { params }: { params: Promise<{ credentialId: string }> }) => {
   const { credentialId } = await params
@@ -18,7 +22,7 @@ export const GET = withErrorHandler(async (_req, { params }: { params: Promise<{
     where: { credentialId },
   })
 
-  if (!cert) {
+  if (!cert || cert.status === "revoked") {
     return NextResponse.json({ error: "Certificate not found" }, { status: 404 })
   }
 

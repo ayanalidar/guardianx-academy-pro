@@ -78,6 +78,10 @@ async function main() {
   console.log("\n=== 2. revoked + hidden states ===")
   const revoked = mapDirectCertToVerifyPayload({ ...RECORD, status: "revoked" })
   check("revoked status honest", revoked.credential.status === "revoked")
+  // Audit fix: the top-level valid flag must be false for revoked records -
+  // the verify view switches cards on it (green card must never render).
+  check("revoked direct cert is NOT valid", revoked.valid === false)
+  check("valid direct cert is valid", mapDirectCertToVerifyPayload(RECORD).valid === true)
   const hidden = mapDirectCertToVerifyPayload({ ...RECORD, showPublicly: false })
   check("mapper keeps showPublicly in payload decision field", typeof hidden.credential.examType === "string")
 

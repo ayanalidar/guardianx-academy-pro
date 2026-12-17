@@ -17,14 +17,12 @@ export async function GET(
       select: {
         id: true,
         name: true,
-        email: true,
         avatar: true,
         title: true,
         bio: true,
         createdAt: true,
         instructorProfile: {
           select: {
-            phone: true,
             expertise: true,
             yearsExperience: true,
             certifications: true,
@@ -98,8 +96,9 @@ export async function GET(
       avatar: user.avatar,
       title: user.title,
       bio: user.bio,
-      email: user.email,
-      phone: user.instructorProfile?.phone ?? null,
+      // PII (audit fix): email + phone are deliberately NOT returned on
+      // this PUBLIC unauthenticated endpoint. Instructors are contacted
+      // via the academy (contact page / support inbox), never directly.
       expertise: safeParse<string[]>(user.instructorProfile?.expertise, []),
       yearsExperience: user.instructorProfile?.yearsExperience ?? 0,
       certifications: safeParse<string[]>(user.instructorProfile?.certifications, []),

@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { requireAdmin, withErrorHandler } from "@/lib/session"
 import { SETTING_DEFINITIONS, clearSettingsCache } from "@/lib/settings"
 import { clearEmailCache } from "@/lib/email"
+import { logAction } from "@/lib/audit"
 
 export const runtime = "nodejs"
 
@@ -83,6 +84,23 @@ export const PUT = withErrorHandler(async (req) => {
   // Clear the in-memory cache so changes take effect immediately
   clearSettingsCache()
   clearEmailCache()
+
+  // Audit trail (audit fix): settings hold payment keys + SMTP creds -
+  // changes are logged by KEY with masked values (never log secrets).
+  await logAction(
+    currentUser.id ?? null,
+    currentUser.email ?? currentUser.name ?? "admin",
+    "settings.update",
+    "PlatformSetting",
+    null,
+    {
+      updatedKeys: updates.map((u) => u.key),
+      deletedKeys: Object.entries(body.settings)
+        .filter(([, v]) => !String(v || "").trim() && v !== "••••••••")
+        .map(([k]) => k)
+        .filter((k) => validKeys.has(k)),
+    },
+  )
 
   return NextResponse.json({ ok: true, updated: updates.length })
 })

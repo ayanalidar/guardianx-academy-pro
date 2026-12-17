@@ -4,6 +4,7 @@ import { requireAdmin, withErrorHandler, readJsonBody } from "@/lib/session"
 import { generateVerificationHash } from "@/lib/credentials"
 import { notifyCertificate } from "@/lib/notifications"
 import { sendEmail } from "@/lib/email"
+import { logAction } from "@/lib/audit"
 
 export const runtime = "nodejs"
 
@@ -156,6 +157,16 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
     }
     issued.push({ userId: u.id, student: u.name ?? u.email ?? u.id, email: u.email ?? "", certificateId })
   }
+
+  // Audit trail (audit fix): bulk issuance mints verifiable credentials.
+  await logAction(
+    user.id ?? null,
+    user.email ?? user.name ?? "admin",
+    "certificate.bulk-issue",
+    "Certificate",
+    courseId,
+    { count: issued.length, skipped: already.size, courseTitle: course.title },
+  )
 
   return NextResponse.json({
     issued,

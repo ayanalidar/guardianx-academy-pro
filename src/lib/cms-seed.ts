@@ -174,7 +174,7 @@ const CONTACT: ContentItem[] = [
   {
     page: "contact", section: "contactInfo", key: "items",
     value: [
-      { icon: "Mail", label: "Email", value: "hello@guardianx.in", href: "mailto:hello@guardianx.in", color: "text-violet-300", bg: "bg-violet-500/10" },
+      { icon: "Mail", label: "Email", value: "academy@guardianx.in", href: "mailto:academy@guardianx.in", color: "text-violet-300", bg: "bg-violet-500/10" },
       { icon: "Phone", label: "Phone", value: "+91-70067-1234-7", href: "tel:+917006712347", color: "text-cyan-300", bg: "bg-cyan-500/10" },
       { icon: "MapPin", label: "Address", value: "Baramulla, Kashmir", href: "https://maps.google.com/?q=Nooripora+Pattan+Baramulla+Kashmir+193401", color: "text-amber-300", bg: "bg-amber-500/10" },
       { icon: "Globe", label: "Website", value: "guardianx.in", href: "https://guardianx.in", color: "text-violet-300", bg: "bg-violet-500/10" },
@@ -252,7 +252,7 @@ const CONTACT: ContentItem[] = [
       { q: "How do hands-on labs work?", a: "Our labs run in Docker containers that spin up on demand. Each lab has a target environment and a flag to capture. Submit the flag for instant grading and XP." },
       { q: "Can my school, college, or university partner with GuardianX?", a: "Absolutely. We partner with institutions across India and beyond. Use the form above with category 'Institution Partnership' and we'll set up your dedicated multi-tenant portal." },
       { q: "Do you offer live sessions?", a: "Yes. Instructors host live screen-sharing workshops with two-way voice and a collaborative whiteboard. Check the Live Sessions tab in your dashboard for upcoming sessions." },
-      { q: "Where is GuardianX Academy based?", a: "Our office is at 110 - Nooripora, Tehsil Pattan, District Baramulla, Kashmir, India 193401. Reach us by email at hello@guardianx.in or phone at +91-70067-1234-7." },
+      { q: "Where is GuardianX Academy based?", a: "Our office is at 110 - Nooripora, Tehsil Pattan, District Baramulla, Kashmir, India 193401. Reach us by email at academy@guardianx.in or phone at +91 70067 12347." },
     ]
   },
   { page: "contact", section: "faq", key: "stillQuestionsLabel", value: "Still have questions?" },

@@ -26,7 +26,7 @@ import { usePageContent, getContent } from "@/lib/use-content"
 const CONTACT = {
   email: "academy@guardianx.in",
   emailHref: "mailto:academy@guardianx.in",
-  phone: "+91-70067-1234-7",
+  phone: "+91 70067 12347",
   phoneHref: "tel:+917006712347",
   website: "academy.guardianx.cloud",
   websiteHref: "https://academy.guardianx.cloud",
@@ -302,9 +302,9 @@ export function ContactView() {
                     </div>
 
                     <div className="space-y-2">
-                      <Label>{categoryLabel}</Label>
+                      <Label htmlFor="contact-category">{categoryLabel}</Label>
                       <Select value={category} onValueChange={setCategory}>
-                        <SelectTrigger>
+                        <SelectTrigger id="contact-category" aria-label={categoryLabel}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

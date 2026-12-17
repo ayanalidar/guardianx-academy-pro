@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireAdmin, withErrorHandler } from "@/lib/session"
+import { logAction } from "@/lib/audit"
 
 export const runtime = "nodejs"
 
@@ -52,6 +53,16 @@ export const DELETE = withErrorHandler(async (_req, { params }: { params: Promis
   if (currentUser instanceof NextResponse) return currentUser
 
   const { id } = await params
+  const existing = await db.openSchoolingLead.findUnique({ where: { id }, select: { name: true, email: true } }).catch(() => null)
   await db.openSchoolingLead.delete({ where: { id } })
+  // Audit trail (audit fix): PII hard-delete must leave a trace.
+  await logAction(
+    currentUser.id ?? null,
+    currentUser.email ?? currentUser.name ?? "admin",
+    "open-schooling-lead.delete",
+    "OpenSchoolingLead",
+    id,
+    { deletedName: existing?.name ?? null, deletedEmail: existing?.email ?? null },
+  )
   return NextResponse.json({ ok: true })
 })

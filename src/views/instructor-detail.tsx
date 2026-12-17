@@ -46,8 +46,6 @@ interface InstructorDetail {
   avatar: string | null
   title: string | null
   bio: string | null
-  email: string
-  phone: string | null
   expertise: string[]
   yearsExperience: number
   certifications: string[]
@@ -157,11 +155,12 @@ export function InstructorDetailView() {
                     <p className="text-sm text-muted-foreground mb-4 leading-snug">{instructor.title}</p>
                   )}
 
-                  {/* Inline meta */}
+                  {/* Inline meta - instructors are contacted through the
+                      academy, never directly (no public PII) */}
                   <div className="flex flex-col gap-2 mb-5 text-xs text-muted-foreground">
                     <div className="inline-flex items-center justify-center gap-1.5">
-                      <Mail className="h-3.5 w-3.5" />
-                      <span className="truncate">{instructor.email}</span>
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span className="truncate">Verified GuardianX Instructor</span>
                     </div>
                   </div>
 

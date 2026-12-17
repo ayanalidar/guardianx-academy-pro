@@ -1274,8 +1274,7 @@ export function ProposalMakerView() {
                       <p className="text-[10px] font-mono font-bold uppercase tracking-[0.2em] mb-3" style={{ color: "var(--doc-accent-2)" }}>GuardianX Academy</p>
                       <div className="space-y-2 text-sm">
                         <div className="flex items-center gap-2" style={{ color: "var(--doc-ink)" }}><Mail className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--doc-accent-2)" }} /> academy@guardianx.in</div>
-                        <div className="flex items-center gap-2" style={{ color: "var(--doc-ink)" }}><Mail className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--doc-accent-2)" }} /> academy@guardianx.cloud</div>
-                        <div className="flex items-center gap-2" style={{ color: "var(--doc-ink)" }}><Phone className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--doc-accent-2)" }} /> +91 80 4567 8901</div>
+                        <div className="flex items-center gap-2" style={{ color: "var(--doc-ink)" }}><Phone className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--doc-accent-2)" }} /> +91 70067 12347</div>
                         <div className="flex items-center gap-2" style={{ color: "var(--doc-ink)" }}><Globe className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--doc-accent-2)" }} /> academy.guardianx.cloud</div>
                         <div className="flex items-start gap-2" style={{ color: "var(--doc-ink)" }}><Building2 className="h-3.5 w-3.5 mt-0.5 shrink-0" style={{ color: "var(--doc-accent-2)" }} /> <span>Nooripora, Baramulla, Kashmir · Noida, Gautam Buddha Nagar</span></div>
                       </div>

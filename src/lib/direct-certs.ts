@@ -104,7 +104,10 @@ export async function verifyDirectCertHash(
 /** Verify-card payload (examType "direct-certification"). */
 export function mapDirectCertToVerifyPayload(r: DirectCertRecord) {
   return {
-    valid: true,
+    // Honest top-level valid flag: a REVOKED direct certificate must render
+    // the revoked card, never the green verified card (audit fix - the
+    // mapper used to hardcode true).
+    valid: r.status !== "revoked",
     credential: {
       credentialId: r.certificateId,
       candidateName: r.studentName,

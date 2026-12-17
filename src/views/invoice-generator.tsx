@@ -1313,7 +1313,7 @@ export function InvoiceGeneratorView() {
                         <p className="text-[11px] text-violet-200/90 mt-0.5">Cybersecurity Training & Certification</p>
                         <div className="flex flex-wrap items-center gap-1.5 mt-2.5 text-[10px] text-slate-200">
                           <span className="gx-glass-soft inline-flex items-center gap-1 px-2 py-0.5"><Mail className="h-3 w-3 text-cyan-300" /> academy@guardianx.in</span>
-                          <span className="gx-glass-soft inline-flex items-center gap-1 px-2 py-0.5"><Mail className="h-3 w-3 text-cyan-300" /> academy@guardianx.cloud</span>
+                          <span className="gx-glass-soft inline-flex items-center gap-1 px-2 py-0.5"><Phone className="h-3 w-3 text-cyan-300" /> +91 70067 12347</span>
                           <span className="gx-glass-soft inline-flex items-center gap-1 px-2 py-0.5"><MapPin className="h-3 w-3 text-cyan-300" /> Nooripora, Baramulla, Kashmir 193401 &amp; Gautam Buddha Nagar, Noida 201301</span>
                           <span className="gx-glass-soft inline-flex items-center gap-1 px-2 py-0.5"><Hash className="h-3 w-3 text-cyan-300" /> GSTIN: {SELLER_GSTIN}</span>
                           <span className="gx-glass-soft inline-flex items-center gap-1 px-2 py-0.5"><Hash className="h-3 w-3 text-cyan-300" /> Reg No: UDYAM-JK-03-0034470</span>

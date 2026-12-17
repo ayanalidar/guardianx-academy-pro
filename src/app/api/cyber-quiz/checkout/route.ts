@@ -20,6 +20,14 @@ const PHONE_RE = /^(\+91[\-\s]?)?[6-9]\d{9}$/
  * Returns: { orderId, amount, currency, razorpayOrderId, keyId, mock, attemptId, name, email }
  */
 export const POST = withErrorHandler(async (req) => {
+  // Rate limit (audit fix): each call creates an Order (and provisions a
+  // user account for guest emails) - unthrottled, that is a row-factory
+  // and user-table pollution vector.
+  const { rateLimit, getClientIp } = await import("@/lib/session")
+  if (!rateLimit(`quiz-checkout:${getClientIp(req as any)}`, { max: 6, windowMs: 5 * 60 * 1000 })) {
+    return NextResponse.json({ error: "Too many checkout attempts. Please wait a few minutes." }, { status: 429 })
+  }
+
   let body: any
   try {
     body = await req.json()

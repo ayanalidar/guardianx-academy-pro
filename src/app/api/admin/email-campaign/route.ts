@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireAdmin, withErrorHandler, readJsonBody, rateLimit } from "@/lib/session"
+import { logAction } from "@/lib/audit"
 
 export const runtime = "nodejs"
 
@@ -114,6 +115,17 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
       })
       .catch(() => {})
   }
+
+  // Audit trail (audit fix): mass-email sends are administrative actions
+  // with deliverability + compliance impact.
+  await logAction(
+    admin.id ?? null,
+    admin.email ?? admin.name ?? "admin",
+    "email-campaign.send",
+    "EmailCampaign",
+    null,
+    { subject: subject.trim().slice(0, 120), audience, testMode: !!testMode, sent, failed, total: recipients.length },
+  )
 
   return NextResponse.json({ sent, failed, total: recipients.length })
 })

@@ -75,6 +75,11 @@ const credentialsProvider = CredentialsProvider({
   credentials: {
     email: { label: "Email", type: "email" },
     password: { label: "Password", type: "password" },
+    // TOTP second factor (audit fix: 2FA for admin accounts). Sent by the
+    // login screen ONLY after /api/auth/check-2fa reports the account
+    // requires it - regular students never see the code field.
+    totpCode: { label: "Two-factor code", type: "text" },
+    backupCode: { label: "Backup code", type: "text" },
   },
   async authorize(credentials, req) {
     const meta = authEventMeta(req)
@@ -98,11 +103,55 @@ const credentialsProvider = CredentialsProvider({
         void logSecurityEvent({ type: "login_failed", ...meta, email: credentials.email, details: { reason: "bad_password" } })
         return null
       }
+
+      // ── TOTP second factor (audit fix) ──
+      // When the account has 2FA enabled, the password alone is NOT enough:
+      // a valid 6-digit TOTP code (or a single-use backup code) is required.
+      // Wrong/missing code returns null exactly like a bad password - the
+      // response never reveals which factor failed.
+      if (user.twoFactorEnabled) {
+        const { decryptSecret, verifyTotp, hashBackupCode } = await import("@/lib/totp")
+        const totpCode = String(credentials.totpCode || "").replace(/\s+/g, "")
+        const backupCode = String(credentials.backupCode || "").trim()
+        let secondFactorOk = false
+
+        if (/^\d{6}$/.test(totpCode) && user.twoFactorSecretEnc) {
+          const secret = decryptSecret(user.twoFactorSecretEnc)
+          if (secret) secondFactorOk = verifyTotp(secret, totpCode)
+        } else if (backupCode && user.twoFactorBackupCodes) {
+          // Single-use backup code: match by hash, then burn it.
+          try {
+            const list: Array<{ hash: string; used?: boolean }> = JSON.parse(user.twoFactorBackupCodes)
+            const hit = list.find((c) => !c?.used && c?.hash === hashBackupCode(backupCode))
+            if (hit) {
+              hit.used = true
+              await db.user.update({
+                where: { id: user.id },
+                data: { twoFactorBackupCodes: JSON.stringify(list) },
+              })
+              secondFactorOk = true
+            }
+          } catch {
+            secondFactorOk = false
+          }
+        }
+
+        if (!secondFactorOk) {
+          void logSecurityEvent({
+            type: "login_failed",
+            ...meta,
+            email: credentials.email,
+            details: { reason: "bad_2fa_code", userId: user.id, role: user.role },
+          })
+          return null
+        }
+      }
+
       void logSecurityEvent({
         type: "login_success",
         ...meta,
         email: user.email,
-        details: { userId: user.id, role: user.role },
+        details: { userId: user.id, role: user.role, twoFactor: !!user.twoFactorEnabled },
       })
       return {
         id: user.id,

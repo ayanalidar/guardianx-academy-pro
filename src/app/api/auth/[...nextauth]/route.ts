@@ -37,6 +37,11 @@ function requestOriginFrom(req: NextRequest): string {
 }
 
 async function handler(req: NextRequest, ctx: { params: Promise<{ nextauth: string[] }> }) {
+  // Idempotent self-heal for the TOTP columns (audit fix): authorize reads
+  // twoFactorEnabled on every login - the columns must exist before the
+  // first credentials sign-in on a drifted prod database.
+  const { ensureTwoFactorColumns } = await import("@/lib/twofactor-bootstrap")
+  await ensureTwoFactorColumns().catch(() => null)
   return NextAuth(req, ctx, await getAuthOptions(requestOriginFrom(req)))
 }
 

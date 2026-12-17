@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireAdmin, withErrorHandler } from "@/lib/session"
+import { logAction } from "@/lib/audit"
 
 export const runtime = "nodejs"
 
@@ -40,6 +41,16 @@ export const DELETE = withErrorHandler(async (_req, { params }: { params: Promis
   if (currentUser instanceof NextResponse) return currentUser
 
   const { id } = await params
+  const existing = await db.corporateLead.findUnique({ where: { id }, select: { contactName: true, workEmail: true } }).catch(() => null)
   await db.corporateLead.delete({ where: { id } })
+  // Audit trail (audit fix): PII hard-delete must leave a trace.
+  await logAction(
+    currentUser.id ?? null,
+    currentUser.email ?? currentUser.name ?? "admin",
+    "corporate-lead.delete",
+    "CorporateLead",
+    id,
+    { deletedName: existing?.contactName ?? null, deletedEmail: existing?.workEmail ?? null },
+  )
   return NextResponse.json({ ok: true })
 })

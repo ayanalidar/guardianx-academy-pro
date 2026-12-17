@@ -22,14 +22,10 @@ export const runtime = "nodejs"
  *            velocity sparkline
  *
  * Enrollment items join User + Course; city resolves via
- * User.schoolId → School.city, falling back to major Indian metros so the
- * widget always shows a credible location.
+ * User.schoolId → School.city. The city is shown ONLY when the school
+ * profile genuinely has one - real names are never paired with a
+ * fabricated location (audit fix).
  */
-
-const FALLBACK_CITIES = [
-  "Srinagar", "Baramulla", "Noida", "Delhi", "Mumbai",
-  "Hyderabad", "Pune", "Jaipur", "Kochi", "Chandigarh",
-]
 
 function timeAgo(iso: string): string {
   const then = new Date(iso).getTime()
@@ -146,12 +142,13 @@ export async function GET() {
     const schoolCityMap = new Map(schools.map((s) => [s.id, s.city]))
 
     const realFeed = enrollments.map((e, idx) => {
+      // Audit fix: never pair a REAL user's name with a FABRICATED city.
+      // The city shows only when the school profile genuinely has one.
       const city = (e.user?.schoolId && schoolCityMap.get(e.user.schoolId)?.trim()) || undefined
-      const fallbackCity = FALLBACK_CITIES[idx % FALLBACK_CITIES.length]!
       return {
         id: e.id,
         firstName: firstName(e.user?.name ?? ""),
-        city: city || fallbackCity,
+        city: city || null,
         courseTitle: e.course?.title ?? "a course",
         courseShortName: e.course?.shortName ?? "",
         color: e.course?.color ?? "emerald",

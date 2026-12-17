@@ -216,6 +216,13 @@ export function pathToView(pathWithSearch: string): View | null {
     return { name: "learning" }
   }
 
+  // Obvious top-level URLs people (and job boards) type by hand - must
+  // resolve, never 404 (audit fix):
+  //   /register  → the login screen (registration is its tab)
+  //   /careers   → the hiring/job platform view
+  if (parts.length === 1 && parts[0] === "register") return { name: "login" }
+  if (parts.length === 1 && parts[0] === "careers") return { name: "hiring" }
+
   // Cyber quiz sub-routes:
   if (parts[0] === "cyber-quiz") {
     if (parts[1] === "start" && parts[2]) {
@@ -286,13 +293,16 @@ export function hashToView(hash: string): View {
 /* ------------------------------ URL side-effects ------------------------- */
 
 /** Push a view into the address bar as a REAL path (history.pushState),
- *  without triggering Next.js navigation - the SPA store drives rendering. */
+ *  without triggering Next.js navigation - the SPA store drives rendering.
+ *  Also notifies the Meta pixel tracker (public views only - the tracker
+ *  itself decides) so SPA transitions count as PageViews. */
 export function pushViewToUrl(view: View) {
   if (typeof window === "undefined") return
   const url = viewToPath(view)
   if (window.location.pathname + window.location.search !== url) {
     window.history.pushState({ view }, "", url)
   }
+  window.dispatchEvent(new CustomEvent("gx:pageview"))
 }
 
 /** Replace the current URL with the view's path (no history entry). */

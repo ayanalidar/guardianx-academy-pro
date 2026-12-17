@@ -26,6 +26,11 @@ model User {
   schoolId      String? // linked school (for school-admin / school students)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  // TOTP two-factor auth (audit fix). Secret is AES-256-GCM encrypted at
+  // rest (lib/totp.ts); backup codes stored as SHA-256 hashes (JSON array).
+  twoFactorSecretEnc  String?
+  twoFactorEnabled    Boolean @default(false)
+  twoFactorBackupCodes String? // JSON: [{ hash, used? }] - hashes only
 
   enrollments     Enrollment[]
   progress        LessonProgress[]
@@ -506,6 +511,9 @@ model QuizAttempt {
   answers     String   @default("[]") // JSON
   passed      Boolean  @default(false)
   createdAt   DateTime @default(now())
+  // Audit fix: user attempt history queries.
+  @@index([userId, quizId])
+  @@index([createdAt])
 }
 
 model Certificate {
@@ -520,6 +528,8 @@ model Certificate {
   templateId  String?
   template    CertificateTemplate? @relation("certificateTemplate", fields: [templateId], references: [id])
   verificationHash String? // tamper-evident hash for verification
+  // Audit fix: dashboard "my certificates".
+  @@index([userId])
 }
 
 model Lab {
@@ -896,6 +906,9 @@ model EmailLog {
   type          String   @default("notification") // notification | certificate | assignment | reminder | welcome
   status        String   @default("sent") // sent | failed | queued
   sentAt        DateTime @default(now())
+  // Audit fix: email log lookups + retention.
+  @@index([toEmail])
+  @@index([sentAt])
 }
 
 // ============================================================
@@ -1815,6 +1828,9 @@ model ExamAttempt {
   timeSpent     Int?     // seconds
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  // Audit fix: exam start/submit lookups.
+  @@index([examId, userId])
+  @@index([status])
 }
 
 /// GuardianX credential — issued when a learner passes an exam
@@ -1836,6 +1852,8 @@ model GuardianCredential {
   verificationUrl String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  // Audit fix: user credentials view.
+  @@index([userId])
 }
 
 /// Proctoring session — records proctoring data for an exam attempt
@@ -1895,6 +1913,10 @@ model Lead {
   assignedTo    String? // staff member name/ID
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  // Audit fix: CRM status filters + assignment.
+  @@index([status])
+  @@index([assignedTo])
+  @@index([createdAt])
 }
 
 model LeadNote {
@@ -2074,6 +2096,9 @@ model Order {
   @@index([purpose])
   @@index([quizAttemptId])
   @@index([internshipId])
+  // Audit fix: hot query paths (my-orders, revenue dashboards).
+  @@index([userId, status])
+  @@index([createdAt])
 }
 
 model Coupon {
@@ -2151,6 +2176,8 @@ model AffiliateClick {
   userAgent   String   @default("")
   courseId    String?
   createdAt   DateTime @default(now())
+  // Audit fix: retention updateMany was full-scanning.
+  @@index([affiliateId, createdAt])
 }
 
 model SubscriptionPlan {

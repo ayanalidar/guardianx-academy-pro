@@ -207,7 +207,8 @@ export function VerifyView() {
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Enter your credential ID (e.g. GX-QUIZ-2026-A1B2)"
-                  className="pl-10 h-12 text-base font-mono bg-transparent border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
+                  aria-label="Credential ID to verify"
+                  className="pl-10 h-12 text-base font-mono bg-transparent border-0 focus-visible:ring-1 focus-visible:ring-violet-500/60 focus-visible:ring-offset-0"
                   value={manualId}
                   onChange={(e) => setManualId(e.target.value)}
                   autoComplete="off"
@@ -958,11 +959,14 @@ function VerifiedCard({
 function RevokedCard({ cred }: { cred: VerifiedCredential }) {
   const isRevoked = cred.status === "revoked"
   const isSuspended = cred.status === "suspended"
+  const isIntegrityFailed = cred.status === "integrity_failed"
 
   const palette = isRevoked
     ? { ring: "border-rose-500/30", tint: "bg-rose-500/15 text-rose-300", text: "text-rose-300", Icon: ShieldX, label: "REVOKED", glow: "bg-rose-500/15" }
     : isSuspended
     ? { ring: "border-amber-500/30", tint: "bg-amber-500/15 text-amber-300", text: "text-amber-300", Icon: ShieldAlert, label: "SUSPENDED", glow: "bg-amber-500/15" }
+    : isIntegrityFailed
+    ? { ring: "border-rose-500/30", tint: "bg-rose-500/15 text-rose-300", text: "text-rose-300", Icon: ShieldAlert, label: "INTEGRITY CHECK FAILED", glow: "bg-rose-500/15" }
     : { ring: "border-amber-500/30", tint: "bg-amber-500/15 text-amber-300", text: "text-amber-300", Icon: AlertTriangle, label: "EXPIRED", glow: "bg-amber-500/15" }
 
   const Icon = palette.Icon
@@ -970,6 +974,8 @@ function RevokedCard({ cred }: { cred: VerifiedCredential }) {
     ? "This credential has been revoked by GuardianX. It is no longer valid and should not be accepted as proof of the listed skills."
     : isSuspended
     ? "This credential is currently suspended pending review. Please contact the credential holder or GuardianX support for clarification."
+    : isIntegrityFailed
+    ? "This credential failed GuardianX's tamper-evidence integrity check. The stored record no longer matches its cryptographic seal and must not be accepted. Please contact GuardianX support before relying on it."
     : "This credential has passed its expiry date. The candidate may need to re-certify to maintain an active status."
 
   return (

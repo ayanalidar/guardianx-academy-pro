@@ -174,6 +174,12 @@ export function AuthScreen() {
   // Standard login state - empty by default (no pre-filled credentials)
   const [loginEmail, setLoginEmail] = React.useState("")
   const [loginPass, setLoginPass] = React.useState("")
+  // TOTP second factor (audit fix): revealed ONLY after check-2fa reports
+  // the account requires it - regular students never see the field.
+  const [needs2FA, setNeeds2FA] = React.useState(false)
+  const [totpCode, setTotpCode] = React.useState("")
+  const [useBackupCode, setUseBackupCode] = React.useState(false)
+  const [backupCode, setBackupCode] = React.useState("")
 
   // School portal login state
   const [schoolCode, setSchoolCode] = React.useState("")
@@ -250,14 +256,43 @@ export function AuthScreen() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
     setLoading(true)
-    const res = await signIn("credentials", {
-      email: loginEmail,
-      password: loginPass,
-      redirect: false,
-    })
-    setLoading(false)
-    if (res?.error) {
-      toast.error("Invalid credentials")
+    try {
+      if (!needs2FA) {
+        // Ask the (rate-limited) probe whether this account has 2FA -
+        // only then is the code field revealed. Unknown accounts answer
+        // false so the normal invalid-credentials path plays out.
+        const probe = await fetch("/api/auth/check-2fa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: loginEmail }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null)
+        if (probe?.requiresTwoFactor) {
+          setNeeds2FA(true)
+          setLoading(false)
+          toast.info("This account uses two-factor authentication. Enter the 6-digit code from your authenticator app.")
+          return
+        }
+      }
+      const res = await signIn("credentials", {
+        email: loginEmail,
+        password: loginPass,
+        ...(needs2FA
+          ? useBackupCode
+            ? { backupCode: backupCode.trim() }
+            : { totpCode: totpCode.replace(/\s+/g, "") }
+          : {}),
+        redirect: false,
+      })
+      setLoading(false)
+      if (res?.error) {
+        toast.error(needs2FA ? "Invalid credentials or code. Try again." : "Invalid credentials")
+        return
+      }
+    } catch {
+      setLoading(false)
+      toast.error("Sign-in failed. Please try again.")
       return
     }
     toast.success("Welcome back, Guardian!")
@@ -539,6 +574,46 @@ export function AuthScreen() {
                           />
                         </div>
                       </div>
+                      {/* TOTP second-factor step (audit fix): shown only
+                          after check-2fa confirmed the account needs it */}
+                      {needs2FA && (
+                        <div className="space-y-2 rounded-lg border border-violet-500/30 bg-violet-500/5 p-3">
+                          <div className="flex items-center justify-between">
+                            <Label htmlFor={useBackupCode ? "backup-code" : "totp-code"}>
+                              {useBackupCode ? "Backup code" : "Two-factor code"}
+                            </Label>
+                            <button
+                              type="button"
+                              onClick={() => setUseBackupCode((s) => !s)}
+                              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                              {useBackupCode ? "Use app code" : "Use a backup code"}
+                            </button>
+                          </div>
+                          <Input
+                            id={useBackupCode ? "backup-code" : "totp-code"}
+                            type="text"
+                            inputMode={useBackupCode ? "text" : "numeric"}
+                            autoComplete="one-time-code"
+                            className="pl-3 font-mono tracking-widest"
+                            placeholder={useBackupCode ? "XXXXXX-XXXXXX" : "123456"}
+                            value={useBackupCode ? backupCode : totpCode}
+                            onChange={(e) =>
+                              useBackupCode
+                                ? setBackupCode(e.target.value)
+                                : setTotpCode(e.target.value)
+                            }
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setNeeds2FA(false)}
+                            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            ← Back
+                          </button>
+                        </div>
+                      )}
                       <Button type="submit" className="w-full btn-premium py-2.5" disabled={loading}>
                         {loading ? "Authenticating..." : "Sign In"}
                         <ChevronRight className="h-4 w-4 ml-1" />

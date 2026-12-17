@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 import {
   Settings, Save, Loader2, CheckCircle2, XCircle, AlertTriangle,
   Eye, EyeOff, Zap, CreditCard, Mail, Link as LinkIcon, ShieldAlert,
-  Copy, Info, ExternalLink, CalendarDays,
+  Copy, Info, ExternalLink, CalendarDays, ShieldCheck, KeyRound,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -103,6 +103,209 @@ function GoogleRedirectSetup() {
   )
 }
 
+/* ────────────────────────────────────────────────────────────────
+ * TwoFactorCard (audit fix): TOTP 2FA management for the signed-in
+ * admin - setup QR, enable with a first code, one-time backup codes,
+ * disable with a code or password.
+ * ──────────────────────────────────────────────────────────────── */
+function TwoFactorCard({ onChanged }: { onChanged: () => void }) {
+  const [busy, setBusy] = React.useState(false)
+  const [setupData, setSetupData] = React.useState<{ otpauthUri: string; secret: string; qrDataUrl: string | null } | null>(null)
+  const [code, setCode] = React.useState("")
+  const [backupCodes, setBackupCodes] = React.useState<string[] | null>(null)
+  const [disableCode, setDisableCode] = React.useState("")
+  const [showDisable, setShowDisable] = React.useState(false)
+
+  const { data } = useQuery<{ enabled: boolean; pendingSetup: boolean; backupCodesRemaining: number }>({
+    queryKey: ["admin-2fa"],
+    queryFn: () => api("/api/admin/2fa"),
+  })
+
+  async function post(body: Record<string, unknown>) {
+    setBusy(true)
+    try {
+      const res = await api<{ error?: string } & Record<string, unknown>>("/api/admin/2fa", {
+        method: "POST",
+        body: JSON.stringify(body),
+      })
+      return res
+    } catch (e: any) {
+      toast.error(e?.message || "Request failed")
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleSetup() {
+    const res = await post({ action: "setup" })
+    if (res && !res.error) {
+      setSetupData(res as any)
+      setBackupCodes(null)
+      setCode("")
+      toast.info("Scan the QR with your authenticator app, then enter the 6-digit code to confirm.")
+    }
+  }
+
+  async function handleEnable() {
+    const res = await post({ action: "enable", code: code.replace(/\s+/g, "") })
+    if (!res) return
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    setBackupCodes((res as any).backupCodes ?? [])
+    setSetupData(null)
+    setCode("")
+    onChanged()
+    toast.success("Two-factor authentication enabled.")
+  }
+
+  async function handleDisable() {
+    const res = await post({ action: "disable", code: disableCode.replace(/\s+/g, "") })
+    if (!res) return
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    setShowDisable(false)
+    setDisableCode("")
+    setSetupData(null)
+    onChanged()
+    toast.success("Two-factor authentication disabled.")
+  }
+
+  return (
+    <Card className="p-5 border border-violet-500/30">
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2.5">
+          <div className="inline-flex p-2 rounded-lg bg-violet-500/10">
+            <ShieldCheck className="h-4 w-4 text-violet-300" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold">Account Security - Two-Factor Authentication</h3>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              TOTP second factor (Google Authenticator, Authy, 1Password). Strongly recommended for admin accounts.
+            </p>
+          </div>
+        </div>
+        {data?.enabled ? (
+          <Badge className="border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+            <CheckCircle2 className="h-3 w-3 mr-1" /> ENABLED
+          </Badge>
+        ) : (
+          <Badge className="border border-amber-500/30 bg-amber-500/10 text-amber-300">
+            <AlertTriangle className="h-3 w-3 mr-1" /> PASSWORD ONLY
+          </Badge>
+        )}
+      </div>
+
+      {!data?.enabled && !setupData && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <p className="text-xs text-muted-foreground flex-1">
+            Your admin login currently uses only email + password. Add a second factor so a stolen password alone can never sign in.
+          </p>
+          <Button onClick={handleSetup} disabled={busy} size="sm" className="bg-gradient-to-r from-violet-600 to-violet-500 text-white">
+            <KeyRound className="h-3.5 w-3.5 mr-1.5" /> {data?.pendingSetup ? "Restart setup" : "Enable 2FA"}
+          </Button>
+        </div>
+      )}
+
+      {setupData && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-4 items-start">
+            {setupData.qrDataUrl && (
+              <img
+                src={setupData.qrDataUrl}
+                alt="Two-factor setup QR code"
+                className="w-40 h-40 rounded-lg border border-border/60 bg-white p-1"
+              />
+            )}
+            <div className="flex-1 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Scan with your authenticator app (or enter the key manually), then type the current 6-digit code:
+              </p>
+              <div className="font-mono text-[11px] px-2 py-1.5 rounded bg-muted/40 break-all select-all">
+                {setupData.secret}
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="123456"
+                  inputMode="numeric"
+                  maxLength={6}
+                  className="w-28 font-mono tracking-widest"
+                  aria-label="Six-digit authenticator code"
+                />
+                <Button onClick={handleEnable} disabled={busy || code.replace(/\s+/g, "").length !== 6} size="sm">
+                  Confirm & Enable
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {data?.enabled && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            {data.backupCodesRemaining} unused backup code{data.backupCodesRemaining === 1 ? "" : "s"} remaining.
+            Sign-in requires your password + a 6-digit code.
+          </p>
+          {!showDisable ? (
+            <Button onClick={() => setShowDisable(true)} variant="outline" size="sm">
+              Disable 2FA
+            </Button>
+          ) : (
+            <div className="flex flex-wrap gap-2 items-center">
+              <Input
+                value={disableCode}
+                onChange={(e) => setDisableCode(e.target.value)}
+                placeholder="6-digit code"
+                inputMode="numeric"
+                maxLength={6}
+                className="w-28 font-mono tracking-widest"
+                aria-label="Six-digit code to confirm disable"
+              />
+              <Button onClick={handleDisable} disabled={busy || disableCode.length < 6} size="sm" variant="destructive">
+                Confirm disable
+              </Button>
+              <Button onClick={() => setShowDisable(false)} size="sm" variant="ghost">
+                Cancel
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {backupCodes && (
+        <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-amber-300 mb-2">
+            Backup codes - shown ONCE, store them safely
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {backupCodes.map((c) => (
+              <span key={c} className="font-mono text-[11px] px-2 py-1 rounded bg-muted/40">{c}</span>
+            ))}
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-2"
+            onClick={() => {
+              navigator.clipboard?.writeText(backupCodes.join("\n"))
+              toast.success("Backup codes copied")
+            }}
+          >
+            <Copy className="h-3 w-3 mr-1.5" /> Copy all
+          </Button>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 export function AdminSettingsView() {
   const queryClient = useQueryClient()
   const [form, setForm] = React.useState<Record<string, string>>({})
@@ -111,6 +314,15 @@ export function AdminSettingsView() {
   const { data, isLoading } = useQuery<{ settings: Setting[] }>({
     queryKey: ["admin-settings"],
     queryFn: () => api("/api/admin/settings"),
+  })
+
+  const { data: twofa, refetch: refetch2FA } = useQuery<{
+    enabled: boolean
+    pendingSetup: boolean
+    backupCodesRemaining: number
+  }>({
+    queryKey: ["admin-2fa"],
+    queryFn: () => api("/api/admin/2fa"),
   })
 
   // Initialize form when data loads
@@ -322,6 +534,9 @@ export function AdminSettingsView() {
           </Card>
         )
       })}
+
+      {/* Two-factor authentication for THIS admin account (audit fix) */}
+      <TwoFactorCard onChanged={() => refetch2FA()} />
 
       {/* Save bar */}
       <div className="sticky bottom-4 flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card/80 backdrop-blur-lg p-3">

@@ -11,6 +11,11 @@ export async function GET() {
   const user = await requireAdmin()
   if (user instanceof NextResponse) return user
 
+  // Idempotent self-heal for the hot-path indexes (audit fix). Admin-only
+  // trigger - public request paths never execute DDL.
+  const { ensureSearchIndexes } = await import("@/lib/index-bootstrap")
+  await ensureSearchIndexes().catch(() => null)
+
   // Run independent counts in parallel
   const [
     totalUsers,

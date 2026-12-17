@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils"
 interface FeedItem {
   id: string
   firstName: string
-  city: string
+  city: string | null
   courseTitle: string
   courseShortName: string
   color: string

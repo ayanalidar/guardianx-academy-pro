@@ -21,6 +21,13 @@ const DIFFICULTIES = ["Easy", "Hard", "Advanced"]
 const CATEGORIES = ["Phishing", "Passwords", "Social Engineering", "Web Safety", "Mobile Security", "Data Privacy", "Malware", "Wi-Fi Safety"]
 
 export const POST = withErrorHandler(async (req) => {
+  // Rate limit (audit fix): this endpoint persists a 30-answer attempt per
+  // call and was unthrottled - anonymous callers could write unbounded rows.
+  const { rateLimit, getClientIp } = await import("@/lib/session")
+  if (!rateLimit(`quiz-submit:${getClientIp(req as any)}`, { max: 6, windowMs: 5 * 60 * 1000 })) {
+    return NextResponse.json({ error: "Too many attempts. Please wait a few minutes." }, { status: 429 })
+  }
+
   let body: any
   try {
     body = await req.json()

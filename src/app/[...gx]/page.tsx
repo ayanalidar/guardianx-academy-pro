@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation"
 import type { Metadata } from "next"
 import { AppRoot } from "@/components/platform/app-root"
-import { pathToView, viewTitle, viewDescription } from "@/lib/url-router"
+import { pathToView, viewTitle, viewDescription, PUBLIC_VIEWS } from "@/lib/url-router"
 import { db } from "@/lib/db"
 
 /**
@@ -182,6 +182,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     }
   } catch {
     // DB hiccup → fall through to generic view metadata (never 500).
+  }
+
+  // Gated views (audit fix): anything that is not a public view (and not
+  // the login screen, which stays indexable) renders an auth-gate shell
+  // for crawlers - it must never enter the search index.
+  if (!PUBLIC_VIEWS.has(view.name) && view.name !== "login") {
+    return {
+      title: viewTitle(view),
+      description: viewDescription(view),
+      alternates: { canonical: selfPath },
+      robots: { index: false, follow: false },
+    }
   }
 
   return {

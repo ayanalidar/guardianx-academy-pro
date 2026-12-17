@@ -128,6 +128,14 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
     if (coupon.courseId && coupon.courseId !== courseId) {
       return NextResponse.json({ error: "Coupon not valid for this course" }, { status: 400 })
     }
+    // Per-user limit (audit fix): one paid use per user per coupon. A user
+    // previously could burn a whole coupon budget across separate orders.
+    const priorUse = await db.order.count({
+      where: { userId: user.id, couponCode: code, status: "paid" },
+    })
+    if (priorUse > 0) {
+      return NextResponse.json({ error: "You have already used this coupon" }, { status: 400 })
+    }
 
     if (coupon.type === "percentage") {
       discount = Math.round((amount * coupon.value) / 100 * 100) / 100

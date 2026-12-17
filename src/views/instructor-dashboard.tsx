@@ -1188,7 +1188,7 @@ function QuestionForm({ quizId, lessonId, courseId, existingQuestion, onClose }:
       </div>
       <div className="space-y-1.5">
         <Label className="text-xs">Question Text</Label>
-        <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="What is the primary goal of a渗透 test?" className="min-h-[60px] text-xs" />
+        <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="What is the primary goal of a penetration test?" className="min-h-[60px] text-xs" />
       </div>
       <div className="space-y-1.5">
         <Label className="text-xs">Options (click radio to mark correct answer)</Label>

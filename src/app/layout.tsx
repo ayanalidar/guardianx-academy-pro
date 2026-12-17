@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import "./card-fx.css";
@@ -7,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { Providers } from "@/components/providers/providers";
 import { ServiceWorkerRegister } from "@/components/providers/service-worker-register";
+import { MetaPixelTracker } from "@/components/platform/meta-pixel-tracker"
 import { HydrationFlag } from "@/components/platform/hydration-flag";
 import { CardFx } from "@/components/platform/card-fx";
 
@@ -96,26 +96,15 @@ const CLIENT_RECOVERY_SCRIPT = `
 })();
 `;
 
-/**
- * Meta (Facebook) Pixel - PageView tracking on every page.
- * Loaded via next/script afterInteractive so it can never block hydration,
- * plus a <noscript> img fallback for no-JS browsers. CSP in next.config.ts
- * explicitly allows connect.facebook.net (script) and www.facebook.com
- * (tracking beacons) - do not tighten those away or the pixel dies.
+/* Meta (Facebook) Pixel - SPA-aware loader lives in
+ * components/platform/meta-pixel-tracker.tsx (audit fix): it injects the
+ * base code ONLY on public views, fires PageView on every SPA transition
+ * and never tracks admin/staff surfaces. The noscript img fallback stays
+ * here (static HTML, no-JS browsers only). CSP in next.config.ts explicitly
+ * allows connect.facebook.net (script) and www.facebook.com (tracking
+ * beacons) - do not tighten those away or the pixel dies.
  */
 const META_PIXEL_ID = "2132310154342532";
-const META_PIXEL_JS = `
-!function(f,b,e,v,n,t,s)
-{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-n.queue=[];t=b.createElement(e);t.async=!0;
-t.src=v;s=b.getElementsByTagName(e)[0];
-s.parentNode.insertBefore(t,s)}(window, document,'script',
-'https://connect.facebook.net/en_US/fbevents.js');
-fbq('init', '${META_PIXEL_ID}');
-fbq('track', 'PageView');
-`;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -305,7 +294,7 @@ export default function RootLayout({
               ],
               address: {
                 "@type": "PostalAddress",
-                addressLocality: "Jammu",
+                addressLocality: "Baramulla",
                 addressRegion: "Jammu and Kashmir",
                 addressCountry: "IN",
               },
@@ -391,7 +380,8 @@ export default function RootLayout({
         >
           Skip to main content
         </a>
-        {/* Meta Pixel: no-JS fallback img, then the afterInteractive loader */}
+        {/* Meta Pixel: no-JS fallback img; the JS loader + SPA PageView
+            tracking live in <MetaPixelTracker /> (public views only) */}
         <noscript>
           <img
             height="1"
@@ -401,9 +391,7 @@ export default function RootLayout({
             alt=""
           />
         </noscript>
-        <Script id="meta-pixel" strategy="afterInteractive">
-          {META_PIXEL_JS}
-        </Script>
+        <MetaPixelTracker />
         <HydrationFlag />
         <CardFx />
         <Providers>{children}</Providers>

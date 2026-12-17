@@ -104,13 +104,24 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
     console.error("[payment/verify] receipt email failed:", e)
   }
 
-  // Increment coupon usage (if a coupon was applied)
+  // Increment coupon usage (if a coupon was applied).
+  // Audit fix: the increment is now ATOMIC and CONDITIONAL - N concurrent
+  // checkouts could all pass the create-order check before any payment
+  // landed, silently exceeding maxUses. If the conditional update affects
+  // zero rows the coupon was exhausted mid-flight (payment already
+  // captured - the buyer is never punished); the overuse is logged loudly
+  // for manual review/refund, matching the internship overbook pattern.
   if (order.couponCode) {
     try {
-      await db.coupon.update({
-        where: { code: order.couponCode },
+      const exhausted = await db.coupon.updateMany({
+        where: { code: order.couponCode, usedCount: { lt: db.coupon.fields.maxUses } },
         data: { usedCount: { increment: 1 } },
       })
+      if (exhausted.count === 0) {
+        console.warn(
+          `[payment/verify] coupon "${order.couponCode}" exceeded maxUses (order ${order.id}) - manual review required`,
+        )
+      }
     } catch {
       // ignore - best effort
     }

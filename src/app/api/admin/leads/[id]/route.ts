@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireAdmin, withErrorHandler } from "@/lib/session"
+import { logAction } from "@/lib/audit"
 
 // Uses Prisma/Node APIs - pin the Node.js runtime explicitly.
 export const runtime = "nodejs";
@@ -58,6 +59,17 @@ export const PATCH = withErrorHandler(
       })
     }
 
+    // Audit trail (audit fix): lead edits carry PII - every mutation is
+    // traceable to the acting admin.
+    await logAction(
+      currentUser.id ?? null,
+      currentUser.email ?? currentUser.name ?? "admin",
+      "lead.update",
+      "Lead",
+      id,
+      { fields: Object.keys(updates), fromStatus: existing.status, toStatus: updates.status ?? existing.status },
+    )
+
     return NextResponse.json({ lead: updated })
   },
 )
@@ -69,7 +81,17 @@ export const DELETE = withErrorHandler(
     if (currentUser instanceof NextResponse) return currentUser
 
     const { id } = await params
+    const existing = await db.lead.findUnique({ where: { id }, select: { name: true, email: true } }).catch(() => null)
     await db.lead.delete({ where: { id } }).catch(() => null)
+    // Audit trail (audit fix): hard-deleting PII used to leave zero trace.
+    await logAction(
+      currentUser.id ?? null,
+      currentUser.email ?? currentUser.name ?? "admin",
+      "lead.delete",
+      "Lead",
+      id,
+      { deletedName: existing?.name ?? null, deletedEmail: existing?.email ?? null },
+    )
     return NextResponse.json({ ok: true })
   },
 )

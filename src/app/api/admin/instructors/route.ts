@@ -33,17 +33,22 @@ export const GET = withErrorHandler(async () => {
   })
   const liveCountMap = new Map(liveSessions.map((l) => [l.hostId, l._count.id]))
 
+  // Audit fix: an INSTRUCTOR-session may use this list for workload views,
+  // but must not see other instructors' contact PII - phone/email are
+  // stripped for everyone below the ADMIN tier.
+  const isFullAdmin = currentUser.role === "ADMIN" || currentUser.role === "SUPER_ADMIN"
+
   const result = instructors.map((u) => ({
     id: u.id,
     name: u.name,
-    email: u.email,
+    email: isFullAdmin ? u.email : null,
     avatar: u.avatar,
     title: u.title,
     bio: u.bio,
     role: u.role,
     profile: u.instructorProfile
       ? {
-          phone: u.instructorProfile.phone,
+          phone: isFullAdmin ? u.instructorProfile.phone : null,
           expertise: safeParse(u.instructorProfile.expertise, []),
           yearsExperience: u.instructorProfile.yearsExperience,
           certifications: safeParse(u.instructorProfile.certifications, []),

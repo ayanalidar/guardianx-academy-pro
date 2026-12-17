@@ -960,9 +960,9 @@ function ApplyForm() {
           <Input id="int-college" value={college} onChange={(e) => setCollege(e.target.value)} placeholder="Your college name" />
         </div>
         <div className="space-y-1.5 sm:col-span-2">
-          <label className="text-xs font-medium text-muted-foreground">Preferred domain</label>
+          <label htmlFor="int-domain" className="text-xs font-medium text-muted-foreground">Preferred domain</label>
           <Select value={interest} onValueChange={setInterest}>
-            <SelectTrigger>
+            <SelectTrigger id="int-domain" aria-label="Preferred domain">
               <SelectValue placeholder="Pick a domain" />
             </SelectTrigger>
             <SelectContent>

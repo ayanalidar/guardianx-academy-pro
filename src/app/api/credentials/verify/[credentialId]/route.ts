@@ -31,6 +31,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
     }
     const { credentialId } = await params
 
+    /* ── Tamper-evidence enforcement (audit fix) ──
+     * Every family stores an HMAC over its identity fields (IDs + issue
+     * date). Previously the main verify card NEVER recomputed it - the
+     * hash was decorative here. Now: when a stored hash EXISTS and does
+     * not match the recomputed value, the credential answers with
+     * valid:false + status "integrity_failed" instead of a green card.
+     * Null/absent hashes are legacy rows and keep verifying (the hash
+     * binds record identity, not every display field - scope documented
+     * in lib/credentials.ts).
+     */
+    const { verifyVerificationHash } = await import("@/lib/credentials")
+
     // ── Check GuardianCredential (GX-CERT-XXXX format) ──
     const cred = await db.guardianCredential.findUnique({
       where: { credentialId },
@@ -38,8 +50,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
     })
 
     if (cred) {
+      const integrityOk = await verifyVerificationHash(
+        cred.verificationHash,
+        cred.credentialId,
+        cred.userId,
+        cred.certificationId,
+        cred.issueDate
+      )
       return NextResponse.json({
-        valid: cred.status === "valid",
+        valid: cred.status === "valid" && integrityOk,
         credential: {
           credentialId: cred.credentialId,
           candidateName: cred.candidateName,
@@ -49,7 +68,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
           score: cred.score,
           issueDate: cred.issueDate,
           expiryDate: cred.expiryDate,
-          status: cred.status,
+          status: !integrityOk ? "integrity_failed" : cred.status,
           skillsAssessed: JSON.parse(cred.skillsAssessed || "[]"),
           examType: cred.examType,
           // Human-facing canonical link - the verify page for this credential.
@@ -69,8 +88,26 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
       })
 
       if (quizCert) {
+        // Quiz hashes are a dedicated HMAC over
+        // credentialId|attemptId|orderId|email|percentage (see
+        // cyber-quiz/verify-payment) - recompute exactly that input.
+        const { createHmac, timingSafeEqual } = await import("crypto")
+        const { getSigningSecret } = await import("@/lib/credentials")
+        let integrityOk = true
+        if (quizCert.verificationHash) {
+          try {
+            const expected = createHmac("sha256", await getSigningSecret())
+              .update(`${quizCert.credentialId}|${quizCert.attemptId}|${quizCert.orderId ?? ""}|${quizCert.email}|${quizCert.percentage}`)
+              .digest("hex")
+            const a = Buffer.from(expected, "hex")
+            const b = Buffer.from(quizCert.verificationHash.trim().toLowerCase(), "hex")
+            integrityOk = a.length === b.length && timingSafeEqual(a, b)
+          } catch {
+            integrityOk = true // secret unavailable mid-flight - do not brick verification
+          }
+        }
         return NextResponse.json({
-          valid: quizCert.status === "valid",
+          valid: quizCert.status === "valid" && integrityOk,
           credential: {
             credentialId: quizCert.credentialId,
             candidateName: quizCert.candidateName,
@@ -82,7 +119,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
             percentage: quizCert.percentage,
             issueDate: quizCert.issueDate,
             expiryDate: null,
-            status: quizCert.status,
+            status: !integrityOk ? "integrity_failed" : quizCert.status,
             examType: "online-quiz",
             // verificationHash intentionally omitted (server-side only)
             // OVERRIDE the stored value: old rows point at /verify?id=… (the
@@ -120,6 +157,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
     })
 
     if (courseCert) {
+      // Integrity seal: hash binds certificateId|userId|courseId|issuedAt.
+      const integrityOk = await verifyVerificationHash(
+        courseCert.verificationHash,
+        courseCert.certificateId,
+        courseCert.userId,
+        courseCert.courseId,
+        courseCert.issuedAt
+      )
       // Course-authoritative skills: course tags (comma separated) + tools
       // covered (JSON array), merged + de-duplicated, capped at 25 like the
       // internship skills. Empty course fields honestly yield an empty list -
@@ -146,7 +191,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
         .slice(0, 25)
 
       return NextResponse.json({
-        valid: true,
+        valid: integrityOk,
         credential: {
           credentialId: courseCert.certificateId,
           candidateName: courseCert.user.name,
@@ -156,7 +201,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
           score: courseCert.score,
           issueDate: courseCert.issuedAt,
           expiryDate: null,
-          status: "valid",
+          status: integrityOk ? "valid" : "integrity_failed",
           examType: "course-completion",
           skillsAssessed: skills,
           // Course report data (mirrors internshipDetails) - feeds the verify
@@ -264,6 +309,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
       // certificateId guard: ongoing records without an issued certificate
       // can never match the lookup - defense in depth for the nullable type.
       if (iRecord && iRecord.showPublicly && iRecord.certificateId) {
+        // Integrity seal: hash binds certificateId|recordId|internshipId|issuedAt.
+        const integrityOk = iRecord.verificationHash
+          ? await verifyVerificationHash(
+              iRecord.verificationHash,
+              iRecord.certificateId,
+              iRecord.id,
+              iRecord.internshipId,
+              iRecord.certificateIssuedAt ?? iRecord.createdAt
+            )
+          : true // legacy rows without a hash keep verifying
         const internship = await db.internship.findUnique({
           where: { id: iRecord.internshipId },
           select: {
@@ -279,7 +334,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
         } catch { /* keep empty */ }
 
         return NextResponse.json({
-          valid: true,
+          valid: integrityOk,
           credential: {
             credentialId: iRecord.certificateId,
             candidateName: iRecord.studentName,
@@ -290,7 +345,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
             grade: iRecord.grade,
             issueDate: iRecord.certificateIssuedAt,
             expiryDate: null,
-            status: "valid",
+            status: integrityOk ? "valid" : "integrity_failed",
             skillsAssessed: iSkills,
             examType: "internship",
             // Progress report: the projects the intern delivered during the
@@ -336,8 +391,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ credenti
       // (showPublicly=false) ones stay indistinguishable from not-found
       // (anti-enumeration).
       if (direct && direct.showPublicly && direct.certificateId) {
-        const { mapDirectCertToVerifyPayload } = await import("@/lib/direct-certs")
-        return NextResponse.json(mapDirectCertToVerifyPayload(direct))
+        const { mapDirectCertToVerifyPayload, verifyDirectCertHash } = await import("@/lib/direct-certs")
+        const payload = mapDirectCertToVerifyPayload(direct)
+        // Integrity seal: hash binds certificateId|recordId|"direct-certificate"|issuedAt.
+        if (direct.verificationHash) {
+          const ok = await verifyDirectCertHash(
+            direct.verificationHash,
+            direct.certificateId,
+            direct.id,
+            direct.certificateIssuedAt
+          ).catch(() => true)
+          if (!ok) {
+            payload.valid = false
+            payload.credential.status = "integrity_failed"
+          }
+        }
+        return NextResponse.json(payload)
       }
 
       return NextResponse.json({ valid: false, credential: null })

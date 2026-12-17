@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireAdmin, withErrorHandler, readJsonBody } from "@/lib/session"
 import { parseInvoicePayload, computeTotals, computeEmiPlan } from "@/lib/invoice-utils"
+import { logAction } from "@/lib/audit"
 
 export const runtime = "nodejs"
 
@@ -95,6 +96,15 @@ export const PATCH = withErrorHandler(async (req: NextRequest, { params }: { par
     where: { id },
     data: { ...data, ...totalsPatch, ...(emiPlanPatch !== undefined ? { emiPlan: emiPlanPatch } : {}) },
   })
+  // Audit trail (audit fix): financial-record edits must be traceable.
+  await logAction(
+    currentUser.id ?? null,
+    currentUser.email ?? currentUser.name ?? "admin",
+    "invoice.update",
+    "Invoice",
+    id,
+    { number: invoice.number, fields: Object.keys(data ?? {}), total: invoice.total },
+  )
   return NextResponse.json({ invoice })
 })
 
@@ -106,8 +116,17 @@ export const DELETE = withErrorHandler(async (_req: NextRequest, { params }: { p
   if (currentUser instanceof NextResponse) return currentUser
 
   const { id } = await params
-  const existing = await db.invoice.findUnique({ where: { id }, select: { id: true } })
+  const existing = await db.invoice.findUnique({ where: { id }, select: { id: true, number: true } })
   if (!existing) return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
   await db.invoice.delete({ where: { id } })
+  // Audit trail (audit fix): deleting a financial record must leave a trace.
+  await logAction(
+    currentUser.id ?? null,
+    currentUser.email ?? currentUser.name ?? "admin",
+    "invoice.delete",
+    "Invoice",
+    id,
+    { number: existing.number },
+  )
   return NextResponse.json({ ok: true })
 })

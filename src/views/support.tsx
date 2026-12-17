@@ -223,7 +223,7 @@ function TermsContent() {
     { title: "9. Privacy", body: "Your use of the platform is also governed by our Privacy Policy. We collect only necessary data and do not sell your information to third parties." },
     { title: "10. Limitation of Liability", body: "GuardianX Academy is not liable for any indirect, incidental, or consequential damages. Our total liability shall not exceed the amount paid by you for the specific service in question." },
     { title: "11. Changes to Terms", body: "We may update these Terms from time to time. Continued use of the platform after changes constitutes acceptance of the new Terms." },
-    { title: "12. Contact", body: "For questions about these Terms, contact us at academy@guardianx.in or academy@guardianx.cloud." },
+    { title: "12. Contact", body: "For questions about these Terms, contact us at academy@guardianx.in." },
   ]
 
   return (
@@ -257,7 +257,7 @@ function PrivacyContent() {
     { title: "8. Children's Privacy", body: "For school programs (K-12), we collect data with parental/guardian consent through the institution. Student data is accessible to parents through the Parent Portal." },
     { title: "9. Data Retention", body: "We retain learning data for as long as your account is active. Proctoring data is retained for 90 days. Credential records are retained permanently for verification purposes. Account data can be deleted on request." },
     { title: "10. Changes to This Policy", body: "We may update this Privacy Policy from time to time. We will notify you of significant changes via email or platform announcement." },
-    { title: "11. Contact", body: "For privacy questions or data requests, contact us at academy@guardianx.in or academy@guardianx.cloud." },
+    { title: "11. Contact", body: "For privacy questions or data requests, contact us at academy@guardianx.in." },
   ]
 
   return (
