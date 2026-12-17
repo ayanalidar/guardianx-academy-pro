@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { timingSafeEqual } from "crypto"
 import { db } from "@/lib/db"
 import { sendEmail } from "@/lib/email"
+import { parseEmiPurpose } from "@/lib/installments"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -19,7 +20,10 @@ export const dynamic = "force-dynamic"
  *
  * Exactly-once policy (no schema changes):
  *   - Only orders with status "created" (never paid/failed/refunded).
- *   - Only purpose COURSE (quiz-cert payments have their own flow/UI).
+ *   - Only course checkouts: purpose COURSE plus EMI FIRST installments
+ *     (COURSE_EMI_1_OF_N - reaudit-3 fix). Siblings 2..N are created
+ *     upfront and paid later by design, so they are never "abandoned";
+ *     quiz-cert payments have their own flow/UI and are excluded too.
  *   - Window: created 6h..10d ago (6h = give the checkout session time;
  *     10d = stop nudging after that, the lead is cold).
  *   - Skip when the user is ALREADY enrolled in the course (paid via a
@@ -57,7 +61,15 @@ async function runRecovery() {
   const createdAfter = new Date(now - MAX_AGE_DAYS * 86_400_000)
 
   const orders = await db.order.findMany({
-    where: { purpose: "COURSE", status: "created", createdAt: { gte: createdAfter, lt: createdBefore } },
+    where: {
+      // Course checkouts + EMI first installments only (reaudit-3 fix): an
+      // EMI purchase creates ALL sibling orders upfront with status
+      // "created" - but only installment 1 is the checkout the student
+      // abandoned; installments 2..N are future bills, not drop-offs.
+      OR: [{ purpose: "COURSE" }, { purpose: { startsWith: "COURSE_EMI_1_OF_" } }],
+      status: "created",
+      createdAt: { gte: createdAfter, lt: createdBefore },
+    },
     include: {
       user: { select: { id: true, name: true, email: true } },
       course: { select: { id: true, title: true } },
@@ -102,13 +114,17 @@ async function runRecovery() {
       const courseTitle = course.title
       const currency = order.currency === "USD"
       const amount = `${currency ? "$" : "₹"}${order.finalAmount.toLocaleString(currency ? "en-US" : "en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      const emi = parseEmiPurpose(order.purpose)
+      const spotLine = emi
+        ? `Your enrollment for "${courseTitle}" is one step away from done - we saved your spot and the ${amount} first installment of your ${emi.total}-part plan is still open.`
+        : `Your enrollment for "${courseTitle}" is one step away from done - we saved your spot and your ${amount} order is still open.`
       const courseUrl = `https://academy.guardianx.cloud/course/${course.id}`
 
       const subject = `You're almost enrolled: ${courseTitle}`
       const body = [
         `Hi ${firstName},`,
         "",
-        `Your enrollment for "${courseTitle}" is one step away from done - we saved your spot and your ${amount} order is still open.`,
+        spotLine,
         "",
         "Picking up where you left off takes under a minute: open the course page and complete the payment (Razorpay accepts UPI, cards and netbanking; PayPal is available for international cards):",
         courseUrl,

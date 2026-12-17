@@ -457,6 +457,9 @@ export interface WeeklyDigestData {
   newLeadsPrev: number
   quizCerts: number
   abandoned: number
+  /** International (PayPal/USD) orders, reported separately so the
+   *  INR-labeled KPIs above stay truthful. Omitted when zero. */
+  intl?: { revenue: number; revenuePrev: number; orders: number; ordersPrev: number }
   topCourses: WeeklyDigestCourseRow[]
 }
 
@@ -469,6 +472,8 @@ function delta(cur: number, prev: number): { text: string; color: string } {
 }
 
 const inr = (n: number) => `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Math.round(n))}`
+const usd = (n: number) =>
+  `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`
 
 /**
  * Monday-morning owner digest: last week vs the week before, top courses,
@@ -523,7 +528,7 @@ export function weeklyDigestEmailTemplate(d: WeeklyDigestData): string {
     <div style="color: #6b7280; font-size: 11px; text-transform: uppercase; letter-spacing: 0.15em;">Also this week</div>
     <div style="color: #9ca3af; font-size: 13px; margin-top: 8px; line-height: 1.7;">
       · Quiz-certificate purchases: <span style="color: #ffffff;">${d.quizCerts}</span><br/>
-      · Checkouts started but not completed: <span style="color: #f59e0b;">${d.abandoned}</span> <span style="color: #6b7280;">(recovery emails send automatically)</span>
+      · Checkouts started but not completed: <span style="color: #f59e0b;">${d.abandoned}</span> <span style="color: #6b7280;">(recovery emails send automatically)</span>${d.intl ? `<br/>· International (PayPal) revenue, not in the figures above: <span style="color: #ffffff;">${usd(d.intl.revenue)}</span> this week vs ${usd(d.intl.revenuePrev)} last week (${d.intl.orders} order${d.intl.orders === 1 ? "" : "s"} vs ${d.intl.ordersPrev})` : ""}
     </div>
   </div>
   <h3 style="color: #a78bfa; font-size: 14px; text-transform: uppercase; letter-spacing: 0.15em; margin: 28px 0 8px;">Top courses by revenue</h3>

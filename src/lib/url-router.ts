@@ -360,6 +360,11 @@ export const PUBLIC_VIEWS = new Set<View["name"]>([
   "hiring",
   "placements",
   "internships",
+  // Free public tools (lead magnets). Must stay in PUBLIC_VIEWS: outside it
+  // the bridge page noindexes the URL (contradicting sitemap.xml) and the
+  // SPA shell login-walls anonymous visitors - the exact audience these
+  // tools exist for (reaudit-3 fix).
+  "password-checker",
 ])
 
 /** Human-readable titles for bridge-route metadata (SEO). */

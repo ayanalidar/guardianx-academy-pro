@@ -85,9 +85,15 @@ async function runDigest() {
   const pStart = new Date(now.getTime() - 14 * 86_400_000)
 
   // Paid orders across both windows in one query (academy-scale volume).
+  // Currency split (reaudit-3 fix): Razorpay rows are INR, PayPal rows are
+  // USD - summing them into one figure mislabeled every dollar as a rupee.
+  // The headline KPIs are INR-only; international (PayPal) revenue gets its
+  // own footnote in the email. Order COUNTS are currency-neutral and keep
+  // counting every paid order.
   type PaidOrderRow = {
     finalAmount: number | null
     purpose: string
+    currency: string
     courseId: string | null
     createdAt: Date
     course: { title: string } | null
@@ -98,6 +104,7 @@ async function runDigest() {
       select: {
         finalAmount: true,
         purpose: true,
+        currency: true,
         courseId: true,
         createdAt: true,
         course: { select: { title: true } },
@@ -111,20 +118,36 @@ async function runDigest() {
   let orders = 0
   let ordersPrev = 0
   let quizCerts = 0
+  let intlRevenue = 0
+  let intlRevenuePrev = 0
+  let intlOrders = 0
+  let intlOrdersPrev = 0
   const byCourse = new Map<string, { title: string; orders: number; revenue: number }>()
   for (const o of paidOrders) {
     const amount = o.finalAmount ?? 0
+    const isIntl = o.currency !== "INR"
     const thisWeek = inThisWeek(o)
     if (thisWeek) {
-      revenue += amount
       orders += 1
-      if (o.purpose === "QUIZ_CERT") quizCerts += 1
+      if (isIntl) {
+        intlRevenue += amount
+        intlOrders += 1
+      } else {
+        revenue += amount
+        if (o.purpose === "QUIZ_CERT") quizCerts += 1
+      }
     } else {
-      revenuePrev += amount
       ordersPrev += 1
+      if (isIntl) {
+        intlRevenuePrev += amount
+        intlOrdersPrev += 1
+      } else {
+        revenuePrev += amount
+      }
     }
-    // Top courses: paid COURSE-purpose orders in THIS week only.
-    if (thisWeek && o.purpose !== "QUIZ_CERT" && o.course?.title) {
+    // Top courses: paid INR COURSE-purpose orders in THIS week only
+    // (per-course revenue must stay single-currency to stay truthful).
+    if (thisWeek && !isIntl && o.purpose !== "QUIZ_CERT" && o.course?.title) {
       const row = byCourse.get(o.courseId ?? o.course.title) ?? {
         title: o.course.title,
         orders: 0,
@@ -142,7 +165,13 @@ async function runDigest() {
     db.user.count({ where: { createdAt: { gte: pStart, lt: wStart } } }).catch(() => 0),
     db.lead.count({ where: { createdAt: { gte: wStart, lt: wEnd } } }).catch(() => 0),
     db.lead.count({ where: { createdAt: { gte: pStart, lt: wStart } } }).catch(() => 0),
-    db.order.count({ where: { status: "created", createdAt: { gte: wStart, lt: wEnd } } }).catch(() => 0),
+    // Abandoned checkouts (reaudit-3 fix): plain COURSE-purpose orders only,
+    // matching the recovery cron's scope. Counting every status-created row
+    // inflated the number with EMI installment siblings 2..N (created
+    // upfront, paid later by design) and quiz-cert carts (own flow).
+    db.order
+      .count({ where: { purpose: "COURSE", status: "created", createdAt: { gte: wStart, lt: wEnd } } })
+      .catch(() => 0),
   ])
 
   const weekStartLabel = new Date(weekKey + "T00:00:00Z").toLocaleDateString("en-IN", {
@@ -164,6 +193,15 @@ async function runDigest() {
     newLeadsPrev,
     quizCerts,
     abandoned,
+    intl:
+      intlRevenue || intlRevenuePrev || intlOrders || intlOrdersPrev
+        ? {
+            revenue: intlRevenue,
+            revenuePrev: intlRevenuePrev,
+            orders: intlOrders,
+            ordersPrev: intlOrdersPrev,
+          }
+        : undefined,
     topCourses,
   })
 

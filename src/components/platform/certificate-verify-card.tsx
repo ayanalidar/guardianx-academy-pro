@@ -208,7 +208,7 @@ export function CertificateVerifyCard() {
                         {result.error ?? "No certificate matches this ID."}
                       </div>
                       <div className="text-[10px] text-muted-foreground font-mono">
-                        Certificate IDs start with &quot;GX-&quot;. Try: GX-DEMO2024CERT001
+                        Certificate IDs start with &quot;GX-&quot;. Every issued certificate lists its ID on the holder's dashboard.
                       </div>
                     </div>
                   </div>
@@ -217,18 +217,6 @@ export function CertificateVerifyCard() {
             </motion.div>
           )}
         </AnimatePresence>
-
-        {/* Try demo link */}
-        {!loading && !result && (
-          <div className="text-center mt-4">
-            <button
-              onClick={() => setCertId("GX-DEMO2024CERT001")}
-              className="text-[11px] text-muted-foreground hover:text-violet-300 font-mono underline-offset-2 hover:underline"
-            >
-              Try a demo: GX-DEMO2024CERT001
-            </button>
-          </div>
-        )}
       </div>
     </div>
   )
