@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/session"
 import { db } from "@/lib/db"
+import { withDriftRetry } from "@/lib/db-safe"
 
 export const runtime = "nodejs"
 
@@ -26,7 +27,7 @@ export async function GET() {
   }
   const uid = viewer.id
 
-  const [user, enrollments, orders, lessonProgress, labProgress, certificates, notes, quizAttempts, referrals, consentRecords] =
+  const [user, enrollments, orders, lessonProgress, labProgress, certificates, notes, quizAttempts, referrals] =
     await Promise.all([
       db.user.findUnique({
         where: { id: uid },
@@ -86,13 +87,20 @@ export async function GET() {
         take: CAP,
         orderBy: { createdAt: "desc" },
       }),
-      db.auditLog.findMany({
-        where: { userId: uid, action: "dpdpa.consent.capture" },
-        select: { id: true, action: true, details: true, createdAt: true },
-        take: 50,
-        orderBy: { createdAt: "desc" },
-      }),
     ])
+
+  // Consent records live in AuditLog - drifted prod predates that table
+  // (2026-12 audit finding): self-heal on first export, and NEVER let the
+  // audit log break the DPDPA export itself - degrade to an empty list.
+  const [consentRecordsRaw] = await withDriftRetry("AuditLog", () =>
+    db.auditLog.findMany({
+      where: { userId: uid, action: "dpdpa.consent.capture" },
+      select: { id: true, action: true, details: true, createdAt: true },
+      take: 50,
+      orderBy: { createdAt: "desc" },
+    })
+  )
+  const consentRecords = consentRecordsRaw ?? []
 
   if (!user) {
     return NextResponse.json({ error: "User not found" }, { status: 404 })

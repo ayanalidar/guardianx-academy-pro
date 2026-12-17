@@ -37,6 +37,7 @@ const OK = "#34d399"
 const BAD = "#f87171"
 const WARN = "#fbbf24"
 const NODATA = "#1e293b"
+const CONNECT = "#22d3ee"
 
 type HistoryDay = { date: string; total: number; bad: number; status: "green" | "amber" | "red" | "nodata" }
 type History = {
@@ -70,17 +71,23 @@ function Stat({ label, value, color }: { label: string; value: string | number; 
 export default function StatusPage() {
   const [h, setH] = useState<Health | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [booted, setBooted] = useState(false)
   const [hist, setHist] = useState<History | null>(null)
 
   useEffect(() => {
     let alive = true
     const load = async () => {
       try {
-        const r = await fetch("/api/health", { cache: "no-store" })
+        // ?status=1: asks /api/health for the public watchdog verdict
+        // (running/healthy booleans) so the banner can show green. All other
+        // detail stays admin-gated; plain polls keep the cheap minimal shape.
+        const r = await fetch("/api/health?status=1", { cache: "no-store" })
         const j = (await r.json()) as Health
         if (alive) { setH(j); setErr(null) }
       } catch {
         if (alive) setErr("Cannot reach /api/health - the watchdog will restart the platform automatically if it is down.")
+      } finally {
+        if (alive) setBooted(true)
       }
     }
     load()
@@ -95,15 +102,23 @@ export default function StatusPage() {
   }, [])
 
   const w = h?.watchdog
-  const overall: "ok" | "healing" | "down" =
-    err || !h ? "down" : h.ok && (w?.running ?? false) && (w?.healthy ?? true) ? "ok" : "healing"
+  const overall: "ok" | "healing" | "down" | "connecting" =
+    !booted
+      ? "connecting"
+      : err || !h
+        ? "down"
+        : h.ok && (w?.running ?? false) && (w?.healthy ?? true)
+          ? "ok"
+          : "healing"
 
   const banner =
-    overall === "ok"
-      ? { text: "ALL SYSTEMS OPERATIONAL - SELF-HEALING ACTIVE", c: OK }
-      : overall === "healing"
-        ? { text: "SELF-HEALING IN PROGRESS - WATCHDOG IS REPAIRING THE PLATFORM", c: WARN }
-        : { text: "PLATFORM UNREACHABLE - WATCHDOG WILL RESTORE IT AUTOMATICALLY", c: BAD }
+    overall === "connecting"
+      ? { text: "CONNECTING - FETCHING LIVE SYSTEM STATUS...", c: CONNECT }
+      : overall === "ok"
+        ? { text: "ALL SYSTEMS OPERATIONAL - SELF-HEALING ACTIVE", c: OK }
+        : overall === "healing"
+          ? { text: "SELF-HEALING IN PROGRESS - WATCHDOG IS REPAIRING THE PLATFORM", c: WARN }
+          : { text: "PLATFORM UNREACHABLE - WATCHDOG WILL RESTORE IT AUTOMATICALLY", c: BAD }
 
   return (
     <div className="min-h-screen bg-[#0B0F1A] px-4 py-8 text-slate-200">

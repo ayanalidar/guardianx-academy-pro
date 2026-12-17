@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { withDriftRetry } from "@/lib/db-safe"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -32,11 +33,18 @@ export async function GET(req: NextRequest) {
 
     // Only the two fields we need - keeps the payload small even when
     // opportunistic sweeps logged hundreds of rows per day.
-    const events = await db.systemEvent.findMany({
-      where: { source: "watchdog", timestamp: { gte: since } },
-      select: { timestamp: true, message: true },
-      orderBy: { timestamp: "asc" },
-    })
+    // Self-heal on first hit: prod predates the SystemEvent.source column
+    // (2026-12 audit - this endpoint 500'd publicly). withDriftRetry creates
+    // the column via idempotent DDL and retries, so the uptime strip starts
+    // accumulating data from the very first request after deploy.
+    const [events, driftErr] = await withDriftRetry("SystemEvent", () =>
+      db.systemEvent.findMany({
+        where: { source: "watchdog", timestamp: { gte: since } },
+        select: { timestamp: true, message: true },
+        orderBy: { timestamp: "asc" },
+      })
+    )
+    if (driftErr || !events) throw driftErr ?? new Error("status history read failed")
 
     // Bucket by UTC calendar day. IST visitors see the same buckets the
     // uptime industry uses (UTC); the labels are explicit dates so no

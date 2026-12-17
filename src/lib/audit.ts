@@ -1,4 +1,5 @@
 import { db } from "@/lib/db"
+import { withDriftRetry } from "@/lib/db-safe"
 
 /**
  * logAction() - append a row to the AuditLog table.
@@ -35,16 +36,22 @@ export async function logAction(
         : details
           ? JSON.stringify(details)
           : ""
-    await db.auditLog.create({
-      data: {
-        userId: userId ?? null,
-        userName: userName || "",
-        action,
-        resource,
-        resourceId: resourceId ?? "",
-        details: detailsStr,
-      },
-    })
+    // withDriftRetry: prod predates the AuditLog table (2026-12 audit
+    // finding) - the first write after deploy creates it via idempotent DDL
+    // and succeeds instead of being silently dropped.
+    const [, err] = await withDriftRetry("AuditLog", () =>
+      db.auditLog.create({
+        data: {
+          userId: userId ?? null,
+          userName: userName || "",
+          action,
+          resource,
+          resourceId: resourceId ?? "",
+          details: detailsStr,
+        },
+      })
+    )
+    if (err) throw err
   } catch (err) {
     // Best-effort - never break the calling request.
     console.error("[audit] logAction failed:", err)

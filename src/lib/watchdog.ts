@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto"
 import { db } from "@/lib/db"
-import { ensureTable } from "@/lib/db-safe"
+import { ensureTable, withDriftRetry } from "@/lib/db-safe"
 import { getSettings } from "@/lib/settings"
 import { sendEmailDetailed, isEmailConfigured } from "@/lib/email"
 import { SITE_URL } from "@/lib/site-url"
@@ -104,9 +104,15 @@ export async function logWatchdogEvent(
   meta: Record<string, unknown> = {}
 ): Promise<void> {
   try {
-    await db.systemEvent.create({
-      data: { level, source: "watchdog", message: message.slice(0, 500), meta: JSON.stringify(meta).slice(0, 2000) },
-    })
+    // withDriftRetry: prod predates the SystemEvent.source column - the
+    // first write after deploy self-heals the schema instead of silently
+    // dropping every sweep/repair event (2026-12 audit finding).
+    const [, err] = await withDriftRetry("SystemEvent", () =>
+      db.systemEvent.create({
+        data: { level, source: "watchdog", message: message.slice(0, 500), meta: JSON.stringify(meta).slice(0, 2000) },
+      })
+    )
+    if (err) throw err
   } catch {
     // Event log unavailable - never break the sweep over logging.
   }
@@ -242,7 +248,7 @@ export async function runWatchdogSweep(trigger: SweepReport["trigger"]): Promise
       // The expected count MUST be derived from the list length (a hardcoded
       // "5" here once made every sweep report "only 6/5 tables verified"
       // and email UNHEALTHY after SecurityEvent joined the list).
-      const SCHEMA_TABLES = ["Course", "Module", "Lesson", "AuthoredCourse", "SecurityEvent", "TrainingBatch"] as const
+      const SCHEMA_TABLES = ["Course", "Module", "Lesson", "AuthoredCourse", "SecurityEvent", "TrainingBatch", "SystemEvent", "AuditLog"] as const
       let synced = 0
       for (const t of SCHEMA_TABLES) {
         try {
@@ -489,12 +495,17 @@ export async function synthesizeWatchdogBoard(): Promise<Record<string, any> | n
   const running = ageSec < 600
   let repairs15m = { reseeds: 0, total: 0, last: null as string | null }
   try {
-    const evs = await db.systemEvent.findMany({
-      where: { source: "watchdog", timestamp: { gte: new Date(Date.now() - 15 * 60 * 1000) } },
-      orderBy: { timestamp: "desc" },
-      take: 50,
-      select: { message: true, meta: true },
-    })
+    // Self-heals the drifted SystemEvent.source column on first call after
+    // deploy (withDriftRetry), then keeps working without the retry cost.
+    const [evs, evErr] = await withDriftRetry("SystemEvent", () =>
+      db.systemEvent.findMany({
+        where: { source: "watchdog", timestamp: { gte: new Date(Date.now() - 15 * 60 * 1000) } },
+        orderBy: { timestamp: "desc" },
+        take: 50,
+        select: { message: true, meta: true },
+      })
+    )
+    if (evErr || !evs) throw evErr ?? new Error("watchdog event read failed")
     repairs15m.total = evs.filter((e) => {
       try {
         return JSON.parse(e.meta)?.kind === "repair"

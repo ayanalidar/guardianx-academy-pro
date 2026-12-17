@@ -250,6 +250,37 @@ const TABLE_SPECS: Record<string, TableSpec> = {
   },
   // Security telemetry (src/lib/security-log.ts). No FKs - the log must be
   // writable even when referenced identities no longer exist.
+  AuditLog: {
+    // Introduced by the security hardening pass (f34e16b) alongside
+    // SystemEvent.source - production predates both, so every logAction()
+    // write was silently failing (best-effort catch) and the admin audit
+    // view + DPDPA consent export (me/export) 500'd on the missing table.
+    // Self-heals on first write/read after deploy.
+    create: `CREATE TABLE IF NOT EXISTS "AuditLog" (
+      "id" TEXT NOT NULL,
+      "userId" TEXT,
+      "userName" TEXT NOT NULL DEFAULT '',
+      "action" TEXT NOT NULL,
+      "resource" TEXT NOT NULL DEFAULT '',
+      "resourceId" TEXT,
+      "details" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "AuditLog_pkey" PRIMARY KEY ("id")
+    )`,
+    indexes: [
+      `CREATE INDEX IF NOT EXISTS "AuditLog_createdAt_idx" ON "AuditLog"("createdAt")`,
+      `CREATE INDEX IF NOT EXISTS "AuditLog_userId_idx" ON "AuditLog"("userId")`,
+    ],
+    addColumns: [
+      `ALTER TABLE "AuditLog" ADD COLUMN IF NOT EXISTS "userId" TEXT`,
+      `ALTER TABLE "AuditLog" ADD COLUMN IF NOT EXISTS "userName" TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE "AuditLog" ADD COLUMN IF NOT EXISTS "action" TEXT`,
+      `ALTER TABLE "AuditLog" ADD COLUMN IF NOT EXISTS "resource" TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE "AuditLog" ADD COLUMN IF NOT EXISTS "resourceId" TEXT`,
+      `ALTER TABLE "AuditLog" ADD COLUMN IF NOT EXISTS "details" TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE "AuditLog" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`,
+    ],
+  },
   SecurityEvent: {
     create: `CREATE TABLE IF NOT EXISTS "SecurityEvent" (
       "id" TEXT NOT NULL,
@@ -269,6 +300,35 @@ const TABLE_SPECS: Record<string, TableSpec> = {
       `CREATE INDEX IF NOT EXISTS "SecurityEvent_createdAt_idx" ON "SecurityEvent"("createdAt")`,
       `CREATE INDEX IF NOT EXISTS "SecurityEvent_type_createdAt_idx" ON "SecurityEvent"("type", "createdAt")`,
       `CREATE INDEX IF NOT EXISTS "SecurityEvent_ip_createdAt_idx" ON "SecurityEvent"("ip", "createdAt")`,
+    ],
+  },
+  SystemEvent: {
+    // LIVE-CONFIRMED drift (2026-12 audit): prod has SystemEvent WITHOUT the
+    // `source` column (added in f34e16b). Every logWatchdogEvent() write was
+    // silently swallowed and /api/status-history 500'd publicly - the /status
+    // uptime strip could never accumulate data. ADD COLUMN IF NOT EXISTS is
+    // the whole fix; the composite (source, timestamp) index serves the
+    // watchdog-history queries both status-history and the board run.
+    create: `CREATE TABLE IF NOT EXISTS "SystemEvent" (
+      "id" TEXT NOT NULL,
+      "level" TEXT NOT NULL DEFAULT 'info',
+      "source" TEXT NOT NULL DEFAULT 'system',
+      "message" TEXT NOT NULL,
+      "meta" TEXT NOT NULL DEFAULT '{}',
+      "timestamp" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "SystemEvent_pkey" PRIMARY KEY ("id")
+    )`,
+    indexes: [
+      `CREATE INDEX IF NOT EXISTS "SystemEvent_timestamp_idx" ON "SystemEvent"("timestamp")`,
+      `CREATE INDEX IF NOT EXISTS "SystemEvent_level_idx" ON "SystemEvent"("level")`,
+      `CREATE INDEX IF NOT EXISTS "SystemEvent_source_timestamp_idx" ON "SystemEvent"("source", "timestamp")`,
+    ],
+    addColumns: [
+      `ALTER TABLE "SystemEvent" ADD COLUMN IF NOT EXISTS "level" TEXT NOT NULL DEFAULT 'info'`,
+      `ALTER TABLE "SystemEvent" ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'system'`,
+      `ALTER TABLE "SystemEvent" ADD COLUMN IF NOT EXISTS "message" TEXT`,
+      `ALTER TABLE "SystemEvent" ADD COLUMN IF NOT EXISTS "meta" TEXT NOT NULL DEFAULT '{}'`,
+      `ALTER TABLE "SystemEvent" ADD COLUMN IF NOT EXISTS "timestamp" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`,
     ],
   },
   TrainingBatch: {

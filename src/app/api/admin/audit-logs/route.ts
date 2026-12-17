@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireAdmin, withErrorHandler } from "@/lib/session"
+import { withDriftRetry } from "@/lib/db-safe"
 
 export const runtime = "nodejs"
 
@@ -45,15 +46,21 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
     ]
   }
 
-  const [total, logs] = await Promise.all([
-    db.auditLog.count({ where }),
-    db.auditLog.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-    }),
-  ])
+  // withDriftRetry: the AuditLog table may not exist yet on drifted prod -
+  // the first admin visit self-heals it instead of 500ing (2026-12 audit).
+  const [res, driftErr] = await withDriftRetry("AuditLog", () =>
+    Promise.all([
+      db.auditLog.count({ where }),
+      db.auditLog.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ])
+  )
+  if (driftErr || !res) throw driftErr ?? new Error("audit log read failed")
+  const [total, logs] = res
 
   return NextResponse.json({
     logs,

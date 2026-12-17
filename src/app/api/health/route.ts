@@ -47,6 +47,12 @@ async function syncSchemaOnce(): Promise<boolean> {
       ensureTable("AuthoredCourse"),
       ensureTable("TrainingBatch"),
       ensureTable("SecurityEvent"),
+      // 2026-12 audit: prod predates SystemEvent.source and the AuditLog
+      // table (both from f34e16b) - watchdog event writes were silently
+      // dropped and audit-log reads 500'd. Ensured here so every health
+      // poll (the most-hit endpoint) keeps the schema whole.
+      ensureTable("SystemEvent"),
+      ensureTable("AuditLog"),
     ])
     schemaSynced = true
   } catch {
@@ -196,6 +202,17 @@ export async function GET(req: Request) {
       service: payload.service,
       buildId: payload.buildId, // client VersionWatch reload signal
       time: payload.time,
+    }
+    // ?status=1 - the PUBLIC /status page asks for the watchdog verdict so
+    // it can show the green banner. Booleans ONLY (running/healthy): no
+    // counts, latencies, route lists or repair details - those stay
+    // admin-gated. VersionWatch polls do not pass this flag, so the cheap
+    // anonymous shape is unchanged for them.
+    if (url.searchParams.get("status") === "1") {
+      const board = await readWatchdog().catch(() => null)
+      minimal.watchdog = board
+        ? { running: board.running === true, healthy: board.healthy !== false }
+        : null
     }
     if (isOpsProbe) minimal.probe = { note: "auth required for probe detail" }
     return NextResponse.json(minimal, { headers: { "Cache-Control": "no-store" } })
