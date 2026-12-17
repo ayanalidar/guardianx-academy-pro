@@ -98,23 +98,49 @@ export async function isWatchdogEnabled(): Promise<boolean> {
 // Event logging + alerting
 // ---------------------------------------------------------------------------
 
+export const K_EVENT_WRITE_ERROR = "WATCHDOG_EVENT_WRITE_ERROR"
+
 export async function logWatchdogEvent(
   level: "info" | "warn" | "error",
   message: string,
   meta: Record<string, unknown> = {}
 ): Promise<void> {
+  const data = {
+    level,
+    source: "watchdog",
+    message: message.slice(0, 500),
+    meta: JSON.stringify(meta).slice(0, 2000),
+  }
   try {
     // withDriftRetry: prod predates the SystemEvent.source column - the
     // first write after deploy self-heals the schema instead of silently
     // dropping every sweep/repair event (2026-12 audit finding).
-    const [, err] = await withDriftRetry("SystemEvent", () =>
-      db.systemEvent.create({
-        data: { level, source: "watchdog", message: message.slice(0, 500), meta: JSON.stringify(meta).slice(0, 2000) },
-      })
-    )
+    const [, err] = await withDriftRetry("SystemEvent", () => db.systemEvent.create({ data }))
     if (err) throw err
-  } catch {
-    // Event log unavailable - never break the sweep over logging.
+    return
+  } catch (err) {
+    // Raw-SQL fallback for legacy-shape drift Prisma cannot express
+    // (unknown NOT NULL columns, type drift): insert only the columns we
+    // KNOW exist - the read paths prove level/source/message/meta/timestamp.
+    try {
+      const id = `evt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+      await db.$executeRaw`INSERT INTO "SystemEvent" ("id", "level", "source", "message", "meta", "timestamp")
+        VALUES (${id}, ${data.level}, ${data.source}, ${data.message}, ${data.meta}, ${new Date()})`
+      return
+    } catch (err2) {
+      // Never break the sweep over logging - but persist the reason so
+      // /api/status-history can surface it. Events were silently dropped
+      // for weeks through exactly this path before the 2026-12 audit.
+      console.error("[watchdog] logWatchdogEvent failed (prisma + raw):", err, "|", err2)
+      try {
+        await writeSetting(
+          K_EVENT_WRITE_ERROR,
+          `${new Date().toISOString()} | prisma: ${String(err instanceof Error ? err.message : err).slice(0, 120)} | raw: ${String(err2 instanceof Error ? err2.message : err2).slice(0, 120)}`
+        )
+      } catch {
+        /* fully give up - never break the sweep */
+      }
+    }
   }
 }
 

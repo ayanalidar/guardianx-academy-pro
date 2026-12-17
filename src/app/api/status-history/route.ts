@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { withDriftRetry } from "@/lib/db-safe"
+import { K_EVENT_WRITE_ERROR } from "@/lib/watchdog"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+
+// Write-path probe memo: at most one heartbeat INSERT per serverless
+// instance while the sweep history is empty - enough to prove the write
+// path (and surface the failure reason) without spamming rows on every
+// page view. Stops entirely once real sweeps are logging again.
+let writePathProbed = false
 
 /* GET /api/status-history?days=90
  * --------------------------------
@@ -94,6 +101,40 @@ export async function GET(req: NextRequest) {
 
     const uptimePct = totalSweeps > 0 ? Number((100 * (1 - totalBad / totalSweeps)).toFixed(2)) : null
 
+    // Write-path probe: when NO sweep history exists in the window, prove
+    // the event INSERT works end-to-end (once per instance) and surface the
+    // failure reason through this endpoint's existing error channel. The
+    // heartbeat row deliberately does NOT match "sweep #" so it never
+    // pollutes the uptime math.
+    let writeError: string | undefined
+    if (totalSweeps === 0 && !writePathProbed) {
+      writePathProbed = true
+      try {
+        const [, perr] = await withDriftRetry("SystemEvent", () =>
+          db.systemEvent.create({
+            data: {
+              level: "info",
+              source: "watchdog",
+              message: "Heartbeat: status-history write-path probe (not a sweep)",
+              meta: JSON.stringify({ kind: "heartbeat" }),
+            },
+          })
+        )
+        if (perr) throw perr
+      } catch (e) {
+        writeError = String(e instanceof Error ? e.message : e).slice(0, 200)
+      }
+    }
+    // Surface the watchdog's own captured write failure, if any.
+    if (!writeError) {
+      try {
+        const row = await db.platformSetting.findUnique({ where: { key: K_EVENT_WRITE_ERROR } })
+        if (row?.value) writeError = row.value.slice(0, 200)
+      } catch {
+        /* optional detail only */
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       window,
@@ -102,6 +143,7 @@ export async function GET(req: NextRequest) {
       totalBad,
       uptimePct,
       lastSweepAt,
+      ...(writeError ? { writeError } : {}),
     })
   } catch (e) {
     return NextResponse.json(
