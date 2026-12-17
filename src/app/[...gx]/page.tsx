@@ -71,12 +71,32 @@ async function resolveVerifyCredential(credentialId: string): Promise<{ name: st
     } catch { /* fail-open */ }
   }
   if (credentialId.startsWith("GXI-")) {
+    // GXI- family, THREE possible rows (mirror of the verify endpoint):
+    //   1. InternshipRecord by offerRef  - an OFFER LETTER (role preview)
+    //   2. InternshipRecord by certificateId - an internship CERTIFICATE
+    //   3. DirectCertificate by certificateId - a direct certificate
+    // The earlier internship-by-offerRef lookup I shipped first was wrong
+    // (certificateId and offerRef are different columns) - cert IDs fell
+    // through to generic metadata. showPublicly consent gate applies to
+    // both internship shapes (anti-enumeration parity).
+    try {
+      const offer = await db.internshipRecord.findUnique({
+        where: { offerRef: credentialId },
+        select: { role: true, internshipId: true, showPublicly: true },
+      })
+      if (offer && offer.showPublicly) {
+        const internship = await db.internship
+          .findUnique({ where: { id: offer.internshipId }, select: { title: true } })
+          .catch(() => null)
+        return { name: internship?.title ?? offer.role }
+      }
+    } catch { /* fail-open */ }
     try {
       const record = await db.internshipRecord.findUnique({
-        where: { offerRef: credentialId },
-        select: { role: true, internshipId: true },
+        where: { certificateId: credentialId },
+        select: { role: true, internshipId: true, showPublicly: true },
       })
-      if (record) {
+      if (record && record.showPublicly) {
         const internship = await db.internship
           .findUnique({ where: { id: record.internshipId }, select: { title: true } })
           .catch(() => null)
