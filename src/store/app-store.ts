@@ -22,6 +22,7 @@ export type View =
   // kebab-cased partner name; see profilePathOf in institution-proof.tsx).
   | { name: "institution-detail"; slug: string }
   | { name: "corporate-training" }
+  | { name: "password-checker" }
   | { name: "cyber-quiz" }
   | { name: "cyber-quiz-runner"; difficulty: "Easy" | "Hard" | "Advanced" }
   | { name: "cyber-quiz-results"; attemptId: string; resultToken?: string }

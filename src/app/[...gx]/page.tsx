@@ -38,6 +38,67 @@ function viewFromSegments(segments: string[]) {
 
 /* ---------- content resolvers (fail-open: null → generic metadata) ---------- */
 
+/**
+ * Resolve a verify-page credential (any of the 5 families) to the PUBLIC
+ * program name only. Used exclusively for link-preview metadata (og:title /
+ * og:description) - deliberately NO holder name (a shared link preview
+ * should not scatter student names across LinkedIn/WhatsApp servers) and no
+ * validity verdict (previews go stale; the page itself is the source of
+ * truth). Same family order as the verify endpoint.
+ */
+async function resolveVerifyCredential(credentialId: string): Promise<{ name: string } | null> {
+  try {
+    const cred = await db.guardianCredential.findUnique({
+      where: { credentialId },
+      select: { certification: { select: { name: true } } },
+    })
+    if (cred) return { name: cred.certification.name }
+  } catch { /* fail-open */ }
+  try {
+    const courseCert = await db.certificate.findUnique({
+      where: { certificateId: credentialId },
+      select: { course: { select: { title: true } } },
+    })
+    if (courseCert) return { name: courseCert.course.title }
+  } catch { /* fail-open */ }
+  if (credentialId.startsWith("GX-QUIZ-")) {
+    try {
+      const quiz = await db.cyberQuizCertificate.findUnique({
+        where: { credentialId },
+        select: { credentialId: true },
+      })
+      if (quiz) return { name: "Cyber Security Foundation" }
+    } catch { /* fail-open */ }
+  }
+  if (credentialId.startsWith("GXI-")) {
+    try {
+      const record = await db.internshipRecord.findUnique({
+        where: { offerRef: credentialId },
+        select: { role: true, internshipId: true },
+      })
+      if (record) {
+        const internship = await db.internship
+          .findUnique({ where: { id: record.internshipId }, select: { title: true } })
+          .catch(() => null)
+        return { name: internship?.title ?? record.role }
+      }
+    } catch { /* fail-open */ }
+    try {
+      // Fresh deploys may not have the table yet - bootstrap before lookup
+      // (same self-heal as the verify endpoint).
+      const { ensureDirectCertificateTables } = await import("@/lib/direct-certs-bootstrap")
+      await ensureDirectCertificateTables()
+      const direct = await db.directCertificate
+        .findUnique({ where: { certificateId: credentialId }, select: { programTitle: true, showPublicly: true } })
+        .catch(() => null)
+      // Anti-enumeration parity: hidden direct certs stay indistinguishable
+      // from not-found (no name leaks into link previews either).
+      if (direct && direct.showPublicly) return { name: direct.programTitle }
+    } catch { /* fail-open */ }
+  }
+  return null
+}
+
 async function resolveCourse(slugOrId: string) {
   return db.course
     .findFirst({
@@ -178,6 +239,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title: viewTitle(view),
         description: viewDescription(view),
         alternates: { canonical: selfPath },
+      }
+    }
+    // Verify page deep links (/verify/<credentialId>): content-aware link
+    // previews. Program name only - never the holder name (privacy in
+    // previews) and never a validity verdict (previews go stale).
+    if (view.name === "verify" && "credentialId" in view && view.credentialId) {
+      const c = await resolveVerifyCredential(view.credentialId)
+      if (c) {
+        const title = `${c.name} — Credential Verification | GuardianX Academy`
+        const desc = `Credential ID ${view.credentialId} · ${c.name} · Issued by GuardianX Academy. Employers and registrars can verify its authenticity in seconds.`
+        return {
+          title,
+          description: desc,
+          alternates: { canonical: selfPath },
+          openGraph: { title, description: desc, images: ["/og-default.png"] },
+        }
       }
     }
   } catch {

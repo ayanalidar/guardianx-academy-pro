@@ -16,7 +16,7 @@ import {
   Award, Shield, Download, Share2, Calendar, CheckCircle2,
   Sparkles, ShieldCheck, ArrowRight, Hash, User, Target,
   Eye, QrCode, Lock, BadgeCheck, FileBadge,
-  Terminal, Fingerprint, Cpu, Binary,
+  Terminal, Fingerprint, Cpu, Binary, Linkedin,
 } from "lucide-react"
 import { toast } from "sonner"
 import { QRCodeSVG } from "qrcode.react"
@@ -71,6 +71,25 @@ export function CertificatesView() {
     } catch {
       toast.error("Could not copy link to clipboard")
     }
+  }
+
+  /* LinkedIn "Add to profile" deep link (no API key needed): opens
+   * LinkedIn's certification form pre-filled with the credential's real
+   * name, GuardianX Academy as issuer, issue date and the public verify
+   * URL - the strongest trust signal an employer can click. */
+  function addToLinkedIn(cert: CertItem) {
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://academy.guardianx.cloud"
+    const issued = new Date(cert.issuedAt)
+    const params = new URLSearchParams({
+      startTask: "CERTIFICATION_NAME",
+      name: cert.course.title,
+      organizationName: "GuardianX Academy",
+      issueYear: String(!isNaN(issued.getFullYear()) ? issued.getFullYear() : new Date().getFullYear()),
+      issueMonth: String(!isNaN(issued.getMonth()) ? issued.getMonth() + 1 : new Date().getMonth() + 1),
+      certUrl: `${origin}/verify/${cert.certificateId}`,
+      certId: cert.certificateId,
+    })
+    window.open(`https://www.linkedin.com/profile/add?${params.toString()}`, "_blank", "noopener,noreferrer")
   }
 
   return (
@@ -154,6 +173,7 @@ export function CertificatesView() {
                     onView={() => setPreviewCert(cert)}
                     onShare={() => share(cert)}
                     onDownload={() => download(cert)}
+                    onLinkedIn={() => addToLinkedIn(cert)}
                   />
                 </StaggerItem>
               ))}
@@ -235,6 +255,7 @@ export function CertificatesView() {
         onOpenChange={(o) => { if (!o) setPreviewCert(null) }}
         onShare={() => previewCert && share(previewCert)}
         onDownload={() => previewCert && download(previewCert)}
+        onLinkedIn={() => previewCert && addToLinkedIn(previewCert)}
       />
     </div>
   )
@@ -289,11 +310,13 @@ function CredentialCard({
   onView,
   onShare,
   onDownload,
+  onLinkedIn,
 }: {
   cert: CertItem
   onView: () => void
   onShare: () => void
   onDownload: () => void
+  onLinkedIn: () => void
 }) {
   const initials = cert.course.shortName.slice(0, 4).toUpperCase()
   const instructorInitials = cert.course.instructor.name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
@@ -405,6 +428,16 @@ function CredentialCard({
                 aria-label="Share credential URL"
               >
                 <Share2 className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1.5 text-sky-300 hover:text-sky-200 hover:bg-sky-500/10"
+                onClick={onLinkedIn}
+                aria-label="Add this certification to your LinkedIn profile"
+                title="Add to LinkedIn"
+              >
+                <Linkedin className="h-3.5 w-3.5" /> LinkedIn
               </Button>
               <Button
                 variant="ghost"
@@ -545,12 +578,14 @@ function CertificatePreviewModal({
   onOpenChange,
   onShare,
   onDownload,
+  onLinkedIn,
 }: {
   cert: CertItem | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onShare: () => void
   onDownload: () => void
+  onLinkedIn: () => void
 }) {
   const { user } = useUser()
   const [full, setFull] = React.useState<FullCertData | null>(null)
@@ -603,6 +638,14 @@ function CertificatePreviewModal({
           <div className="flex items-center gap-2 shrink-0">
             <Button variant="ghost" size="sm" className="h-8 gap-1.5" onClick={onShare}>
               <Share2 className="h-3.5 w-3.5" /> Share
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1.5 text-sky-300 hover:text-sky-200 hover:bg-sky-500/10"
+              onClick={onLinkedIn}
+            >
+              <Linkedin className="h-3.5 w-3.5" /> Add to LinkedIn
             </Button>
             <Button
               variant="outline"

@@ -191,7 +191,7 @@ export function PublicFooter() {
     ],
   )
 
-  type FooterLink = { label: string; view: View }
+  type FooterLink = { label: string; view: View; href?: string }
   type FooterSection = { title: string; links: FooterLink[] }
 
   const footerSections: FooterSection[] = [
@@ -213,6 +213,7 @@ export function PublicFooter() {
         { label: "CTF Arena", view: { name: "ctf-platform" } },
         { label: "Challenges", view: { name: "weekly-challenges" } },
         { label: "Awareness Quiz", view: { name: "cyber-quiz" } },
+        { label: "Password Checker", view: { name: "password-checker" } },
       ],
     },
     {
@@ -241,7 +242,7 @@ export function PublicFooter() {
         { label: "Careers", view: { name: "career-planner" } },
         { label: "Hiring - Job Openings", view: { name: "hiring" } },
         { label: "Contact", view: { name: "contact" } },
-        { label: "Security", view: { name: "contact" } },
+        { label: "Security", view: { name: "contact" }, href: "/security" },
       ],
     },
     {
@@ -259,7 +260,7 @@ export function PublicFooter() {
         { label: "Privacy", view: { name: "legal", pageType: "privacy" } },
         { label: "Terms", view: { name: "legal", pageType: "terms" } },
         { label: "Refund Policy", view: { name: "legal", pageType: "refund" } },
-        { label: "Responsible Disclosure", view: { name: "contact" } },
+        { label: "Responsible Disclosure", view: { name: "contact" }, href: "/security" },
         { label: "Cookie Policy", view: { name: "legal", pageType: "cookies" } },
       ],
     },
@@ -353,8 +354,9 @@ export function PublicFooter() {
                 {section.links.map((item) => (
                   <li key={item.label}>
                     <a
-                      href={viewToPath(item.view)}
+                      href={item.href ?? viewToPath(item.view)}
                       onClick={(e) => {
+                        if (item.href) return // real page (e.g. /security) - let the browser navigate
                         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
                         if (e.button !== 0) return
                         e.preventDefault()

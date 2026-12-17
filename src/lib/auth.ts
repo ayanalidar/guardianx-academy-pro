@@ -1,6 +1,7 @@
 import type { NextAuthOptions } from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
 import GoogleProvider from "next-auth/providers/google"
+import GitHubProvider from "next-auth/providers/github"
 import EmailProvider from "next-auth/providers/email"
 import bcrypt from "bcryptjs"
 import { db } from "@/lib/db"
@@ -462,6 +463,7 @@ async function buildAuthOptions(callbacks: NextAuthOptions["callbacks"]): Promis
   ])
 
   const googleConfigured = !!(s.GOOGLE_CLIENT_ID && s.GOOGLE_CLIENT_SECRET)
+  const githubConfigured = !!(s.GITHUB_CLIENT_ID && s.GITHUB_CLIENT_SECRET)
   const smtpConfigured = !!(s.SMTP_HOST && s.SMTP_USER && s.SMTP_PASSWORD)
 
   return {
@@ -495,6 +497,24 @@ async function buildAuthOptions(callbacks: NextAuthOptions["callbacks"]): Promis
             GoogleProvider({
               clientId: s.GOOGLE_CLIENT_ID!,
               clientSecret: s.GOOGLE_CLIENT_SECRET!,
+              allowDangerousEmailAccountLinking: false,
+            }),
+          ]
+        : []),
+
+      // GitHub OAuth provider - "Sign in with GitHub" button. Same
+      // no-auto-linking rule as Google (audit fix C-04): an email that was
+      // originally registered with a password keeps requiring that password;
+      // GitHub sign-in for it answers OAuthAccountNotLinked instead of
+      // silently inheriting the account. Brand-new emails auto-create
+      // STUDENT accounts via the shared signIn callback. Registered only
+      // when configured (Admin → Settings → OAuth, or env) so the login UI
+      // hides the button until the keys exist.
+      ...(githubConfigured
+        ? [
+            GitHubProvider({
+              clientId: s.GITHUB_CLIENT_ID!,
+              clientSecret: s.GITHUB_CLIENT_SECRET!,
               allowDangerousEmailAccountLinking: false,
             }),
           ]

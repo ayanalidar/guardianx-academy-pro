@@ -439,6 +439,105 @@ export function leadNotificationEmailTemplate(type: string, fields: { label: str
 `
 }
 
+export interface WeeklyDigestCourseRow {
+  title: string
+  orders: number
+  revenue: number
+}
+
+export interface WeeklyDigestData {
+  weekStart: string // human label, e.g. "15 Dec 2026"
+  revenue: number
+  revenuePrev: number
+  orders: number
+  ordersPrev: number
+  newUsers: number
+  newUsersPrev: number
+  newLeads: number
+  newLeadsPrev: number
+  quizCerts: number
+  abandoned: number
+  topCourses: WeeklyDigestCourseRow[]
+}
+
+function delta(cur: number, prev: number): { text: string; color: string } {
+  if (prev === 0) return { text: cur > 0 ? "new" : "—", color: "#9ca3af" }
+  const pct = Math.round(((cur - prev) / prev) * 100)
+  if (pct === 0) return { text: "0%", color: "#9ca3af" }
+  const up = pct > 0
+  return { text: `${up ? "▲" : "▼"} ${Math.abs(pct)}%`, color: up ? "#34d399" : "#f87171" }
+}
+
+const inr = (n: number) => `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Math.round(n))}`
+
+/**
+ * Monday-morning owner digest: last week vs the week before, top courses,
+ * pipeline adds. Plain summary email - no PII beyond aggregate counts.
+ */
+export function weeklyDigestEmailTemplate(d: WeeklyDigestData): string {
+  const kpi = (
+    label: string,
+    value: string,
+    cur: number,
+    prev: number
+  ) => {
+    const dl = delta(cur, prev)
+    return `<td style="width: 50%; padding: 8px;">
+      <div style="background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 16px;">
+        <div style="color: #6b7280; font-size: 11px; text-transform: uppercase; letter-spacing: 0.15em;">${label}</div>
+        <div style="color: #ffffff; font-size: 22px; font-weight: 700; margin-top: 6px;">${value}</div>
+        <div style="color: ${dl.color}; font-size: 12px; margin-top: 4px;">vs last week: ${dl.text}</div>
+      </div>
+    </td>`
+  }
+  const courseRows = d.topCourses.length
+    ? d.topCourses
+        .map(
+          (c, i) => `<tr>
+            <td style="color: #9ca3af; font-size: 13px; padding: 8px 0; border-bottom: 1px solid #1f2937;">${i + 1}. ${c.title}</td>
+            <td style="color: #ffffff; font-size: 13px; padding: 8px 0 8px 12px; border-bottom: 1px solid #1f2937; text-align: right;">${c.orders} order${c.orders === 1 ? "" : "s"}</td>
+            <td style="color: #a78bfa; font-size: 13px; padding: 8px 0 8px 12px; border-bottom: 1px solid #1f2937; text-align: right; font-weight: 600;">${inr(c.revenue)}</td>
+          </tr>`
+        )
+        .join("")
+    : `<tr><td style="color: #6b7280; font-size: 13px; padding: 12px 0;">No paid course orders this week.</td></tr>`
+  return `
+<div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 600px; margin: 0 auto; background: #0a0a0f; padding: 40px; border-radius: 12px;">
+  <div style="text-align: center; margin-bottom: 32px;">
+    <h1 style="color: #ffffff; font-size: 24px; margin: 0;">Guardian<span style="color: #a78bfa;">X</span> Academy</h1>
+    <p style="color: #6b7280; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; margin-top: 4px;">Weekly Revenue Digest</p>
+  </div>
+  <h2 style="color: #ffffff; font-size: 18px; margin-bottom: 4px;">Week of ${d.weekStart}</h2>
+  <p style="color: #6b7280; font-size: 13px; margin-bottom: 24px;">Everything that happened on the platform in the last 7 days, compared with the week before.</p>
+  <table style="width: 100%; border-collapse: separate; border-spacing: 4px;">
+    <tr>
+      ${kpi("Revenue (paid)", inr(d.revenue), d.revenue, d.revenuePrev)}
+      ${kpi("Paid orders", String(d.orders), d.orders, d.ordersPrev)}
+    </tr>
+    <tr>
+      ${kpi("New students", String(d.newUsers), d.newUsers, d.newUsersPrev)}
+      ${kpi("New leads", String(d.newLeads), d.newLeads, d.newLeadsPrev)}
+    </tr>
+  </table>
+  <div style="background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 14px 16px; margin-top: 16px;">
+    <div style="color: #6b7280; font-size: 11px; text-transform: uppercase; letter-spacing: 0.15em;">Also this week</div>
+    <div style="color: #9ca3af; font-size: 13px; margin-top: 8px; line-height: 1.7;">
+      · Quiz-certificate purchases: <span style="color: #ffffff;">${d.quizCerts}</span><br/>
+      · Checkouts started but not completed: <span style="color: #f59e0b;">${d.abandoned}</span> <span style="color: #6b7280;">(recovery emails send automatically)</span>
+    </div>
+  </div>
+  <h3 style="color: #a78bfa; font-size: 14px; text-transform: uppercase; letter-spacing: 0.15em; margin: 28px 0 8px;">Top courses by revenue</h3>
+  <table style="width: 100%; border-collapse: collapse;">${courseRows}</table>
+  <div style="text-align: center; margin: 32px 0 8px;">
+    <a href="https://academy.guardianx.cloud/admin-dashboard" style="display: inline-block; background: linear-gradient(135deg, #7c3aed, #8b5cf6); color: #ffffff; font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 8px; text-decoration: none;">Open the admin dashboard</a>
+  </div>
+  <hr style="border: none; border-top: 1px solid #1f2937; margin: 24px 0;" />
+  <p style="color: #4b5563; font-size: 11px; text-align: center; margin: 0 0 4px;">You are receiving this because REVENUE_DIGEST_TO is set in Admin → Settings. Set REVENUE_DIGEST_ENABLED=false to stop these emails.</p>
+  ${emailSocialLinksHtml("dark")}
+</div>
+`
+}
+
 /**
  * Generate a tamper-evident verification hash for a certificate.
  * Used by the certificate issuance + verification endpoints.

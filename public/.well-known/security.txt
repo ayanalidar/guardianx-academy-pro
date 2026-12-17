@@ -1,0 +1,7 @@
+Contact: mailto:academy@guardianx.in
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, hi
+Canonical: https://academy.guardianx.cloud/.well-known/security.txt
+Policy: https://academy.guardianx.cloud/security
+Scope: https://academy.guardianx.cloud/
+Scope: https://www.guardianx.in/

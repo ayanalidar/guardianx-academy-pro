@@ -7,6 +7,7 @@ import { RouteProgress } from "@/components/platform/route-progress"
 import { MobileTabBar } from "@/components/platform/mobile-tab-bar"
 import { ViewEnter } from "@/components/platform/view-enter"
 import { OfferPopup } from "@/components/platform/offer-popup"
+import { AnnouncementBanner } from "@/components/platform/announcement-banner"
 
 /**
  * PublicPageShell - wraps public-facing pages with the sticky header + footer.
@@ -19,6 +20,9 @@ export function PublicPageShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-background bg-mesh">
       <RouteProgress />
+      {/* Admin-managed site-wide announcement (Admin → Settings →
+          Announcement Banner). Above the header, public pages only. */}
+      <AnnouncementBanner />
       <PublicHeader />
       <main id="main-content" className="flex-1 pt-14 pb-16 lg:pb-0">
         <ViewEnter>{children}</ViewEnter>

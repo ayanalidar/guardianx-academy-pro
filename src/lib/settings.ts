@@ -159,17 +159,33 @@ export const SETTING_DEFINITIONS = [
   // Google OAuth
   { key: "GOOGLE_CLIENT_ID", label: "Google Client ID", category: "auth", isSecret: false, placeholder: "xxx.apps.googleusercontent.com", description: "From Google Cloud Console → APIs & Services → Credentials (OAuth 2.0 Client ID)" },
   { key: "GOOGLE_CLIENT_SECRET", label: "Google Client Secret", category: "auth", isSecret: true, placeholder: "••••••••••", description: "From Google Cloud Console → Credentials. The callback URL shown in the panel above must be registered as an Authorized redirect URI." },
+
+  // GitHub OAuth ("Sign in with GitHub" - optional, provider registers only when both keys are set)
+  { key: "GITHUB_CLIENT_ID", label: "GitHub Client ID", category: "auth", isSecret: false, placeholder: "Iv1.xxxxxxxxxxxxxxxx", description: "From github.com → Settings → Developer settings → OAuth Apps → New OAuth App. Callback URL: https://academy.guardianx.cloud/api/auth/callback/github" },
+  { key: "GITHUB_CLIENT_SECRET", label: "GitHub Client Secret", category: "auth", isSecret: true, placeholder: "••••••••••••••••", description: "From the same GitHub OAuth App page (generate a client secret)" },
+
+  // Weekly revenue digest (Monday 09:00 IST cron)
+  { key: "REVENUE_DIGEST_TO", label: "Weekly Revenue Digest - Send To", category: "email", isSecret: false, placeholder: "owner@guardianx.in", description: "Email address that receives the Monday 9 AM revenue digest. Leave empty to disable the digest entirely" },
+  { key: "REVENUE_DIGEST_ENABLED", label: "Weekly Revenue Digest - Enabled", category: "email", isSecret: false, placeholder: "true", description: "Set false to pause the digest without clearing the recipient. Default true" },
+
+  // Site-wide announcement banner (top of every public page)
+  { key: "ANNOUNCEMENT_ENABLED", label: "Banner - Enabled", category: "site", isSecret: false, placeholder: "false", description: "Set true to show the announcement banner site-wide. Default false" },
+  { key: "ANNOUNCEMENT_MESSAGE", label: "Banner - Message", category: "site", isSecret: false, placeholder: "New Year batch enrolment is open — seats limited", description: "One line shown in the banner on every public page" },
+  { key: "ANNOUNCEMENT_VARIANT", label: "Banner - Style", category: "site", isSecret: false, placeholder: "info", description: "info (violet) | success (green) | warning (amber). Default info" },
+  { key: "ANNOUNCEMENT_LINK", label: "Banner - Link URL (optional)", category: "site", isSecret: false, placeholder: "https://academy.guardianx.cloud/batches", description: "Optional URL the banner's button opens. Internal paths like /batches work too" },
+  { key: "ANNOUNCEMENT_LINK_LABEL", label: "Banner - Link Label (optional)", category: "site", isSecret: false, placeholder: "View batches", description: "Button text for the banner link. Shown only when a link URL is set" },
 ]
 
-export type SettingCategory = "payment" | "email" | "crm" | "tracking" | "auth" | "events"
+export type SettingCategory = "payment" | "email" | "crm" | "tracking" | "auth" | "events" | "site"
 
 export const CATEGORY_META: Record<SettingCategory, { label: string; icon: string; color: string; note?: string }> = {
   payment: { label: "Payments (Razorpay + PayPal)", icon: "💳", color: "text-emerald-300" },
   email: { label: "Email (Hostinger Mail API / SMTP)", icon: "📧", color: "text-cyan-300", note: "Preferred: paste the Mail API token - it works alone (mailbox auto-discovered). SMTP fields are optional fallback. Use Test to send a real email" },
   crm: { label: "CRM Webhook", icon: "🔗", color: "text-violet-300" },
   tracking: { label: "Error Tracking (Sentry)", icon: "🔴", color: "text-rose-300", note: "Requires redeploy to activate (Sentry loads at server start)" },
-  auth: { label: "Google OAuth", icon: "🔵", color: "text-blue-300", note: "No redeploy needed. The callback URL shown in Admin → Settings → Google OAuth must be registered as an Authorized redirect URI in Google Cloud Console" },
+  auth: { label: "OAuth (Google + GitHub)", icon: "🔵", color: "text-blue-300", note: "No redeploy needed. The callback URL shown in Admin → Settings → OAuth must be registered as an Authorized redirect URI in Google Cloud Console (Google) or in the GitHub OAuth App settings (GitHub: /api/auth/callback/github). Each provider activates only when its Client ID + Secret are both set" },
   events: { label: "Upcoming Events (receipt emails)", icon: "📅", color: "text-amber-300", note: "Optional - shown in the 'Upcoming at GuardianX' block of every payment confirmation email. Fill events 1/2/3; leave a title empty to skip that event. Changes apply to the next email immediately" },
+  site: { label: "Announcement Banner", icon: "📣", color: "text-fuchsia-300", note: "Optional banner shown at the top of every public page. Set Enabled=true, write a one-line message, save - it appears within a minute. Visitors can dismiss it; changing the message re-shows it to everyone" },
 }
 
 /* ============================================================

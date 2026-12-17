@@ -49,6 +49,8 @@ export function viewToPath(view: View): string {
       return view.credentialId
         ? `/verify/${encodeURIComponent(view.credentialId)}`
         : "/verify"
+    case "password-checker":
+      return "/tools/password-checker"
     case "instructor-detail":
       return `/instructors/${encodeURIComponent(view.instructorId)}`
     case "event-detail":
@@ -141,7 +143,7 @@ const KNOWN_FLAT_VIEWS = new Set<View["name"]>([
   "admin-corporate-leads", "admin-cyber-quiz-questions",
   "admin-cyber-quiz-attempts", "admin-cyber-quiz-certs",
   "admin-platform-stats", "admin-settings", "admin-courses", "admin-seo",
-  "cyber-quiz", "corporate-training", "verify", "login",
+  "cyber-quiz", "corporate-training", "verify", "login", "password-checker",
 ])
 
 /**
@@ -222,6 +224,12 @@ export function pathToView(pathWithSearch: string): View | null {
   //   /careers   → the hiring/job platform view
   if (parts.length === 1 && parts[0] === "register") return { name: "login" }
   if (parts.length === 1 && parts[0] === "careers") return { name: "hiring" }
+
+  // Free security tool: /tools/password-checker (client-side only -
+  // nothing typed on that page ever leaves the browser).
+  if (parts[0] === "tools" && parts[1] === "password-checker" && parts.length === 2) {
+    return { name: "password-checker" }
+  }
 
   // Cyber quiz sub-routes:
   if (parts[0] === "cyber-quiz") {
@@ -373,6 +381,7 @@ const VIEW_TITLES: Partial<Record<View["name"], string>> = {
   exams: "Exam Platform",
   credentials: "My Credentials",
   verify: "Verify a Credential",
+  "password-checker": "Password Strength Checker — Free Online Tool",
   support: "Support",
   instructors: "Meet Our Instructors",
   events: "Events & Workshops",

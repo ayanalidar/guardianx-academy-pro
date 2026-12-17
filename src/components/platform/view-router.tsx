@@ -56,6 +56,7 @@ const InstitutionDetailView = dynamic(withChunkRetry(() => import("@/views/insti
 const OpenSchoolingView = dynamic(withChunkRetry(() => import("@/views/open-schooling").then(m => ({ default: m.OpenSchoolingView }))), { ssr: false, loading: ViewLoading })
 const CorporateTrainingView = dynamic(withChunkRetry(() => import("@/views/corporate-training").then(m => ({ default: m.CorporateTrainingView }))), { ssr: false, loading: ViewLoading })
 const CyberQuizLandingView = dynamic(withChunkRetry(() => import("@/views/cyber-quiz-landing").then(m => ({ default: m.CyberQuizLandingView }))), { ssr: false, loading: ViewLoading })
+const PasswordCheckerView = dynamic(withChunkRetry(() => import("@/views/password-checker").then(m => ({ default: m.PasswordCheckerView }))), { ssr: false, loading: ViewLoading })
 const CyberQuizRunnerView = dynamic(withChunkRetry(() => import("@/views/cyber-quiz-runner").then(m => ({ default: m.CyberQuizRunnerView }))), { ssr: false, loading: ViewLoading })
 const CyberQuizResultsView = dynamic(withChunkRetry(() => import("@/views/cyber-quiz-results").then(m => ({ default: m.CyberQuizResultsView }))), { ssr: false, loading: ViewLoading })
 const CyberQuizCertificateView = dynamic(withChunkRetry(() => import("@/views/cyber-quiz-certificate").then(m => ({ default: m.CyberQuizCertificateView }))), { ssr: false, loading: ViewLoading })
@@ -176,6 +177,7 @@ export function ViewRouter() {
           page renders an empty main on refresh / shared links. */}
       {view.name === "institution-detail" && "slug" in view && <InstitutionDetailView slug={view.slug} />}
       {view.name === "corporate-training" && <CorporateTrainingView />}
+      {view.name === "password-checker" && <PasswordCheckerView />}
       {view.name === "cyber-quiz" && <CyberQuizLandingView />}
       {view.name === "cyber-quiz-runner" && "difficulty" in view && <CyberQuizRunnerView />}
       {view.name === "cyber-quiz-results" && "attemptId" in view && <CyberQuizResultsView />}
