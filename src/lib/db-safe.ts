@@ -93,6 +93,8 @@ type TableSpec = {
   constraints?: string[]
   /** ADD COLUMN IF NOT EXISTS insurance for tables that may already exist. */
   addColumns?: string[]
+  /** Best-effort catch-all DDL for legacy-shape convergence (errors ignored). */
+  extraDdl?: string[]
 }
 
 const TABLE_SPECS: Record<string, TableSpec> = {
@@ -280,6 +282,27 @@ const TABLE_SPECS: Record<string, TableSpec> = {
       `ALTER TABLE "AuditLog" ADD COLUMN IF NOT EXISTS "details" TEXT NOT NULL DEFAULT ''`,
       `ALTER TABLE "AuditLog" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`,
     ],
+    extraDdl: [
+      // Legacy-shape convergence: IF a legacy AuditLog exists with extra
+      // NOT NULL no-default TEXT columns (same drift class SystemEvent hit -
+      // its legacy `type` column rejected every INSERT), give them a neutral
+      // default so Prisma inserts pass. Only adds defaults; never drops a
+      // constraint, never touches data, idempotent (columns with a default
+      // are skipped by the WHERE clause).
+      `DO $$
+         DECLARE col RECORD;
+         BEGIN
+           FOR col IN
+             SELECT column_name FROM information_schema.columns
+             WHERE table_name = 'AuditLog' AND table_schema = 'public'
+               AND is_nullable = 'NO' AND column_default IS NULL
+               AND data_type IN ('text', 'character varying', 'character')
+               AND column_name NOT IN ('id', 'userId', 'userName', 'action', 'resource', 'resourceId', 'details', 'createdAt')
+           LOOP
+             EXECUTE format('ALTER TABLE "AuditLog" ALTER COLUMN %I SET DEFAULT ''system''', col.column_name);
+           END LOOP;
+         END $$;`,
+    ],
   },
   SecurityEvent: {
     create: `CREATE TABLE IF NOT EXISTS "SecurityEvent" (
@@ -329,6 +352,28 @@ const TABLE_SPECS: Record<string, TableSpec> = {
       `ALTER TABLE "SystemEvent" ADD COLUMN IF NOT EXISTS "message" TEXT`,
       `ALTER TABLE "SystemEvent" ADD COLUMN IF NOT EXISTS "meta" TEXT NOT NULL DEFAULT '{}'`,
       `ALTER TABLE "SystemEvent" ADD COLUMN IF NOT EXISTS "timestamp" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`,
+    ],
+    extraDdl: [
+      // LIVE-CONFIRMED (2026-12-18): prod's legacy SystemEvent carries a
+      // NOT NULL no-default `type` column the Prisma schema never had -
+      // every watchdog INSERT died with "Null constraint violation (type)"
+      // and the /status uptime strip could never accumulate. This DO block
+      // gives that column (and any sibling legacy TEXT column in the same
+      // state) a neutral DEFAULT so inserts pass. Only adds defaults; never
+      // drops a constraint, never touches data, idempotent.
+      `DO $$
+         DECLARE col RECORD;
+         BEGIN
+           FOR col IN
+             SELECT column_name FROM information_schema.columns
+             WHERE table_name = 'SystemEvent' AND table_schema = 'public'
+               AND is_nullable = 'NO' AND column_default IS NULL
+               AND data_type IN ('text', 'character varying', 'character')
+               AND column_name NOT IN ('id', 'level', 'source', 'message', 'meta', 'timestamp')
+           LOOP
+             EXECUTE format('ALTER TABLE "SystemEvent" ALTER COLUMN %I SET DEFAULT ''system''', col.column_name);
+           END LOOP;
+         END $$;`,
     ],
   },
   TrainingBatch: {
@@ -646,6 +691,11 @@ export async function ensureTable(table: keyof typeof TABLE_SPECS & string, forc
       }
     }
     for (const stmt of spec.indexes ?? []) {
+      try {
+        await db.$executeRawUnsafe(stmt)
+      } catch {}
+    }
+    for (const stmt of spec.extraDdl ?? []) {
       try {
         await db.$executeRawUnsafe(stmt)
       } catch {}

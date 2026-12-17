@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { withDriftRetry } from "@/lib/db-safe"
+import { ensureTable, withDriftRetry } from "@/lib/db-safe"
 import { K_EVENT_WRITE_ERROR } from "@/lib/watchdog"
 
 export const runtime = "nodejs"
@@ -110,6 +110,10 @@ export async function GET(req: NextRequest) {
     if (totalSweeps === 0 && !writePathProbed) {
       writePathProbed = true
       try {
+        // Run the spec DDL on THIS instance first: withDriftRetry alone only
+        // heals P2021/P2022 (missing table/column) - the legacy-shape fix
+        // (extraDdl defaults) needs a direct ensureTable call.
+        await ensureTable("SystemEvent")
         const [, perr] = await withDriftRetry("SystemEvent", () =>
           db.systemEvent.create({
             data: {
