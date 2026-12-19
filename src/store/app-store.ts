@@ -79,6 +79,7 @@ export type View =
   | { name: "exams" }
   | { name: "exam-detail"; examId: string }
   | { name: "credentials" }
+  | { name: "my-certificates" }
   | { name: "verify"; credentialId?: string }
   | { name: "invoice-generator" }
   | { name: "proposal-maker" }

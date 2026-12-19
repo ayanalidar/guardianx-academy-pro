@@ -67,6 +67,7 @@ const BatchesView = dynamic(withChunkRetry(() => import("@/views/batches").then(
 const BatchDetailView = dynamic(withChunkRetry(() => import("@/views/batch-detail").then(m => ({ default: m.BatchDetailView }))), { ssr: false, loading: ViewLoading })
 const ExamsView = dynamic(withChunkRetry(() => import("@/views/exams").then(m => ({ default: m.ExamsView }))), { ssr: false, loading: ViewLoading })
 const CredentialsView = dynamic(withChunkRetry(() => import("@/views/credentials").then(m => ({ default: m.CredentialsView }))), { ssr: false, loading: ViewLoading })
+const MyCertificatesView = dynamic(withChunkRetry(() => import("@/views/my-certificates").then(m => ({ default: m.MyCertificatesView }))), { ssr: false, loading: ViewLoading })
 const VerifyView = dynamic(withChunkRetry(() => import("@/views/verify").then(m => ({ default: m.VerifyView }))), { ssr: false, loading: ViewLoading })
 const InvoiceGeneratorView = dynamic(withChunkRetry(() => import("@/views/invoice-generator").then(m => ({ default: m.InvoiceGeneratorView }))), { ssr: false, loading: ViewLoading })
 const ProposalMakerView = dynamic(withChunkRetry(() => import("@/views/proposal-maker").then(m => ({ default: m.ProposalMakerView }))), { ssr: false, loading: ViewLoading })
@@ -239,6 +240,7 @@ export function ViewRouter() {
       {view.name === "labs" && <LabsView />}
       {view.name === "lab" && <LabDetailView />}
       {view.name === "certificates" && <CertificatesView />}
+      {view.name === "my-certificates" && <MyCertificatesView />}
       {view.name === "achievements" && <AchievementsView />}
       {view.name === "leaderboard" && <LeaderboardView />}
       {view.name === "instructor" && <RoleGate allow={ROLES_INSTRUCTOR} area="Instructor Dashboard"><InstructorDashboardView /></RoleGate>}

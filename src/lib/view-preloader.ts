@@ -90,6 +90,7 @@ export const VIEW_IMPORTERS: Record<string, ViewImporter> = {
   "labs": () => import("@/views/labs"),
   "lab-detail": () => import("@/views/lab-detail"),
   "certificates": () => import("@/views/certificates"),
+  "my-certificates": () => import("@/views/my-certificates"),
   "achievements": () => import("@/views/achievements"),
   "leaderboard": () => import("@/views/leaderboard"),
   "instructor-dashboard": () => import("@/views/instructor-dashboard"),

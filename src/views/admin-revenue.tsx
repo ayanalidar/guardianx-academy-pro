@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 import {
   ArrowLeft, TrendingUp, DollarSign, Users, BookOpen,
   Award, Download, Calendar, IndianRupee, Ticket, Receipt,
-  Wallet, Activity, ArrowUpRight, ArrowDownRight,
+  Wallet, Activity, ArrowUpRight, ArrowDownRight, Ban,
 } from "lucide-react"
 
 /* ============================================================
@@ -41,6 +41,22 @@ interface CouponStat {
   type: string | null; value: number | null
   maxUses: number | null; usedCount: number | null
 }
+interface RefundRow {
+  id: string; updatedAt: string; createdAt: string
+  userName: string; userEmail: string | null
+  courseTitle: string | null; courseShortName: string | null
+  amount: number; finalAmount: number
+  currency: string; purpose: string
+  razorpayPaymentId: string | null
+  refund: {
+    refundId: string | null
+    amount: number | null
+    currency: string
+    speed: string | null
+    notes: string | null
+    processedAt: string | null
+  } | null
+}
 interface RevenueData {
   totalRevenue: number
   thisMonthRevenue: number
@@ -51,6 +67,7 @@ interface RevenueData {
   topCourses: TopCourse[]
   recentOrders: RecentOrder[]
   couponStats: CouponStat[]
+  refunds?: RefundRow[]
 }
 
 /* ============================================================
@@ -465,6 +482,57 @@ export function RevenueAnalyticsView() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+        </Card>
+
+        {/* ── Refunds (auto-logged by the Razorpay refund.processed webhook) ── */}
+        <Card className="p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold flex items-center gap-2">
+              <Ban className="h-4 w-4 text-slate-300" /> Refunds
+            </h3>
+            <span className="text-[10px] text-muted-foreground font-mono uppercase tracking-wider">
+              last {data?.refunds?.length ?? 0}
+            </span>
+          </div>
+          {(data?.refunds?.length ?? 0) === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No refunds recorded. When a refund is processed on Razorpay (Dashboard event
+              <span className="font-mono"> refund.processed</span>), it lands here automatically - order status,
+              refund id, amount and speed, no manual bookkeeping.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {data!.refunds!.map((r) => (
+                <div key={r.id} className="rounded-lg border border-slate-500/20 bg-slate-500/5 px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium truncate">
+                        {r.userName} {r.courseTitle ? <span className="text-muted-foreground">- {r.courseTitle}</span> : null}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground font-mono truncate">
+                        {r.userEmail ?? "no email"} · {r.purpose} · refunded {relativeTime(r.refund?.processedAt ?? r.updatedAt)}
+                        {r.refund?.refundId ? <> · refund <span className="text-slate-300">{r.refund.refundId}</span></> : null}
+                        {r.refund?.speed ? <> · {r.refund.speed}</> : null}
+                      </div>
+                      {r.refund?.notes ? (
+                        <div className="text-[10px] text-muted-foreground mt-1 truncate">note: {r.refund.notes}</div>
+                      ) : null}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono text-sm text-rose-300 font-semibold tabular-nums">
+                        {r.refund?.amount != null
+                          ? `${r.refund.currency === "USD" ? "$" : "₹"}${r.refund.amount.toLocaleString("en-IN")}`
+                          : `₹${r.finalAmount.toLocaleString("en-IN")}`}
+                      </div>
+                      {r.refund?.amount == null && (
+                        <div className="text-[9px] text-muted-foreground">order value</div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </Card>

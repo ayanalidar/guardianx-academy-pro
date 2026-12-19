@@ -17,7 +17,7 @@ import {
   ClipboardList, MessageSquare, UsersRound, CalendarClock, Building2,
   Briefcase, FileText, Mic, Target, Network, Server, Bug,
   Code2, ShieldAlert, BarChart3, PenLine, Heart, FileEdit,
-  FileBadge, ShieldCheck,
+  FileBadge, ShieldCheck, Wallet,
   Calendar, TrendingUp, DollarSign, UserCog, Activity, Mail,
   Ticket, Gift, Search, Bell, Brain, Settings,
 } from "lucide-react"
@@ -48,6 +48,7 @@ export const STUDENT_NAV: NavItem[] = [
   { label: "Proctored Exams", icon: ShieldCheck, view: { name: "exams" } },
   { label: "My Credentials", icon: FileBadge, view: { name: "credentials" } },
   { label: "Certificates", icon: Award, view: { name: "certificates" } },
+  { label: "My Certificates", icon: Wallet, view: { name: "my-certificates" } },
   { label: "Achievements", icon: Award, view: { name: "achievements" } },
   { label: "Leaderboards", icon: Trophy, view: { name: "leaderboard" } },
   { label: "AI Assistant", icon: Sparkles, view: { name: "ai-assistant" } },

@@ -15,6 +15,8 @@ export const runtime = "nodejs"
  *   - topCourses          top 5 courses by total paid-order revenue
  *   - recentOrders        last 20 paid orders with user + course names
  *   - couponStats         per-coupon usage summary (uses, discount given, revenue impact)
+ *   - refunds             last 100 refunded orders (auto-logged by the Razorpay
+ *                         refund.processed webhook) with the parsed refund snapshot
  */
 export const GET = withErrorHandler(async (req: NextRequest) => {
   const currentUser = await requireAdmin()
@@ -159,6 +161,57 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
     .sort((a, b) => b.uses - a.uses)
     .slice(0, 10) // cap at 10 most-used coupons for the dashboard
 
+  // ----- refunds (auto-logged by the Razorpay refund.processed webhook) -----
+  // Refunded orders are NOT in paidOrders (status filter) - read them
+  // separately with the refund snapshot parsed. refundInfo may be null for
+  // orders an admin refunded manually before the webhook existed.
+  const refundRows = await db.order
+    .findMany({
+      where: { status: "refunded" },
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        course: { select: { id: true, title: true, shortName: true, color: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 100,
+    })
+    .catch(() => [])
+  const refunds = refundRows.map((o) => {
+    let refundInfo: any = null
+    if ((o as any).refundInfo) {
+      try {
+        refundInfo = JSON.parse((o as any).refundInfo)
+      } catch {
+        refundInfo = null
+      }
+    }
+    return {
+      id: o.id,
+      updatedAt: o.updatedAt.toISOString(),
+      createdAt: o.createdAt.toISOString(),
+      userName: o.user?.name ?? " - ",
+      userEmail: o.user?.email ?? null,
+      courseTitle: o.course?.title ?? null,
+      courseShortName: o.course?.shortName ?? null,
+      amount: o.amount,
+      finalAmount: o.finalAmount,
+      currency: o.currency,
+      purpose: o.purpose,
+      razorpayPaymentId: (o as any).razorpayPaymentId ?? null,
+      refund: refundInfo
+        ? {
+            refundId: refundInfo.refundId ?? null,
+            // Razorpay amounts arrive in paise; convert for display.
+            amount: typeof refundInfo.amount === "number" ? refundInfo.amount / 100 : null,
+            currency: refundInfo.currency ?? o.currency,
+            speed: refundInfo.speed ?? null,
+            notes: refundInfo.notes ?? null,
+            processedAt: refundInfo.processedAt ?? null,
+          }
+        : null,
+    }
+  })
+
   return NextResponse.json({
     totalRevenue: Math.round(totalRevenue),
     thisMonthRevenue: Math.round(thisMonthRevenue),
@@ -169,5 +222,6 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
     topCourses,
     recentOrders,
     couponStats,
+    refunds,
   })
 })

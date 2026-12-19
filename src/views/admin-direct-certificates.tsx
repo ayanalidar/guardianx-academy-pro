@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/dialog"
 import {
   Award, Plus, Loader2, Trash2, Copy, Search, Mail, Send, FileDown,
-  Eye, EyeOff, Ban, RotateCcw, ShieldCheck, ScrollText,
+  Eye, EyeOff, Ban, RotateCcw, ShieldCheck, ScrollText, Upload, FileSpreadsheet,
 } from "lucide-react"
 
 // ============================================================
@@ -158,6 +158,23 @@ export function AdminDirectCertsView() {
   const [issueOpen, setIssueOpen] = React.useState(false)
   const [form, setForm] = React.useState<IssueForm>(EMPTY_FORM)
 
+  // --- CSV bulk upload state (validate -> preview -> commit) ---
+  const [bulkOpen, setBulkOpen] = React.useState(false)
+  const [bulkCsv, setBulkCsv] = React.useState("")
+  const [bulkSendEmail, setBulkSendEmail] = React.useState(true)
+  const [bulkPreview, setBulkPreview] = React.useState<{
+    verdicts: { rowNumber: number; ok: boolean; error?: string; summary?: { studentName: string; studentEmail: string | null; programTitle: string; showPublicly: boolean; certificateIssuedAt: string } }[]
+    validCount: number
+    failedCount: number
+  } | null>(null)
+  const [bulkResult, setBulkResult] = React.useState<{
+    created: number
+    emailFailed: number
+    results: { rowNumber: number; ok: boolean; certificateId?: string; email?: { ok: boolean; error?: string; skipped?: string }; error?: string }[]
+  } | null>(null)
+
+  const bulkFileRef = React.useRef<HTMLInputElement>(null)
+
   const list = useQuery({
     queryKey: ["admin-direct-certs"],
     queryFn: async () => (await api<{ certificates: DirectCert[] }>("/api/admin/direct-certificates")).certificates,
@@ -208,6 +225,70 @@ export function AdminDirectCertsView() {
     onError: (e: any) => toast.error(e?.message ?? "Delete failed"),
   })
 
+  // --- CSV bulk upload mutations ---
+  const bulkValidate = useMutation({
+    mutationFn: async (csv: string) =>
+      api<{
+        ok: boolean
+        verdicts: { rowNumber: number; ok: boolean; error?: string; summary?: { studentName: string; studentEmail: string | null; programTitle: string; showPublicly: boolean; certificateIssuedAt: string } }[]
+        validCount: number
+        failedCount: number
+      }>("/api/admin/direct-certificates/bulk", {
+        method: "POST",
+        body: JSON.stringify({ mode: "validate", csv }),
+      }),
+    onSuccess: (res) => {
+      setBulkPreview(res)
+      setBulkResult(null)
+      if (res.validCount === 0) toast.error("No valid rows found - fix the CSV and validate again")
+      else toast.success(`${res.validCount} valid row${res.validCount === 1 ? "" : "s"} ready${res.failedCount ? `, ${res.failedCount} will be skipped` : ""}`)
+    },
+    onError: (e: any) => toast.error(e?.message ?? "Validation failed"),
+  })
+
+  const bulkCommit = useMutation({
+    mutationFn: async (csv: string) =>
+      api<{
+        ok: boolean
+        created: number
+        emailFailed: number
+        results: { rowNumber: number; ok: boolean; certificateId?: string; email?: { ok: boolean; error?: string; skipped?: string }; error?: string }[]
+      }>("/api/admin/direct-certificates/bulk", {
+        method: "POST",
+        body: JSON.stringify({ mode: "commit", csv, sendEmail: bulkSendEmail }),
+      }),
+    onSuccess: (res) => {
+      setBulkResult(res)
+      invalidate()
+      toast.success(`${res.created} certificate${res.created === 1 ? "" : "s"} issued${res.emailFailed ? ` - ${res.emailFailed} email${res.emailFailed === 1 ? "" : "s"} failed` : ""}`)
+    },
+    onError: (e: any) => toast.error(e?.message ?? "Bulk issuance failed"),
+  })
+
+  function onBulkFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 1_000_000) {
+      toast.error("File exceeds 1 MB - split the upload")
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      setBulkCsv(String(reader.result ?? ""))
+      setBulkPreview(null)
+      setBulkResult(null)
+    }
+    reader.readAsText(file)
+  }
+
+  function resetBulk() {
+    setBulkCsv("")
+    setBulkPreview(null)
+    setBulkResult(null)
+    setBulkSendEmail(true)
+    if (bulkFileRef.current) bulkFileRef.current.value = ""
+  }
+
   const rows = React.useMemo(() => {
     const all = list.data ?? []
     const q = search.trim().toLowerCase()
@@ -237,9 +318,14 @@ export function AdminDirectCertsView() {
               Every certificate verifies at <span className="font-mono">/verify/&lt;id&gt;</span>.
             </p>
           </div>
-          <Button onClick={() => setIssueOpen(true)} className="gap-2" disabled={busy}>
-            <Plus className="h-4 w-4" /> Issue certificate
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => { resetBulk(); setBulkOpen(true) }} variant="outline" className="gap-2" disabled={busy}>
+              <Upload className="h-4 w-4" /> Bulk upload (CSV)
+            </Button>
+            <Button onClick={() => setIssueOpen(true)} className="gap-2" disabled={busy}>
+              <Plus className="h-4 w-4" /> Issue certificate
+            </Button>
+          </div>
         </div>
 
         {/* ── Search ── */}
@@ -570,6 +656,131 @@ export function AdminDirectCertsView() {
               Issue certificate
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── CSV bulk upload dialog (validate -> preview -> commit) ── */}
+      <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload className="h-5 w-5 text-amber-300" /> Bulk issue certificates (CSV)
+            </DialogTitle>
+          </DialogHeader>
+
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Required columns: <span className="font-mono">studentName, programTitle</span>. Optional:{" "}
+            <span className="font-mono">studentEmail, collegeName, mentorName, durationWeeks, startDate, endDate,
+            certificateIssuedAt, grade, score, remarks, programDirector, showPublicly</span>. Skills are
+            pipe-separated (<span className="font-mono">VAPT|Burp Suite</span>); projects are semicolon-separated{" "}
+            <span className="font-mono">Title :: Description</span> entries. Validate first - only valid rows
+            are issued.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="outline" size="sm" className="gap-2" onClick={() => bulkFileRef.current?.click()}>
+              <FileSpreadsheet className="h-4 w-4" /> Choose CSV file
+            </Button>
+            <input
+              ref={bulkFileRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={onBulkFile}
+              aria-label="CSV file to bulk issue certificates"
+            />
+            <span className="text-xs text-muted-foreground">or paste below</span>
+          </div>
+
+          <Textarea
+            value={bulkCsv}
+            onChange={(e) => { setBulkCsv(e.target.value); setBulkPreview(null); setBulkResult(null) }}
+            placeholder={"studentName,programTitle,studentEmail,skills\nAarav Sharma,VAPT Bootcamp,aarav@example.com,VAPT|Burp Suite\nDiya Patel,IAM & PAM Workshop,diya@example.com,IAM"}
+            className="font-mono text-xs min-h-[140px]"
+            spellCheck={false}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Switch checked={bulkSendEmail} onCheckedChange={setBulkSendEmail} id="bulk-send-email" />
+              <label htmlFor="bulk-send-email" className="text-xs text-muted-foreground cursor-pointer">
+                Email credentials to students (when an email is present)
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!bulkCsv.trim() || bulkValidate.isPending || bulkCommit.isPending}
+                onClick={() => bulkValidate.mutate(bulkCsv)}
+              >
+                {bulkValidate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                Validate
+              </Button>
+              <Button
+                size="sm"
+                disabled={!bulkPreview || bulkPreview.validCount === 0 || bulkCommit.isPending}
+                onClick={() => bulkCommit.mutate(bulkCsv)}
+              >
+                {bulkCommit.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Award className="h-4 w-4" />}
+                {bulkPreview ? `Issue ${bulkPreview.validCount} certificate${bulkPreview.validCount === 1 ? "" : "s"}` : "Issue certificates"}
+              </Button>
+            </div>
+          </div>
+
+          {/* Preview table */}
+          {bulkPreview && !bulkResult && (
+            <div className="rounded-lg border border-border/60 overflow-hidden">
+              <div className="px-3 py-2 text-xs font-medium bg-muted/40 border-b border-border/60">
+                Preview: {bulkPreview.validCount} valid, {bulkPreview.failedCount} will be skipped
+              </div>
+              <div className="max-h-64 overflow-y-auto divide-y divide-border/40">
+                {bulkPreview.verdicts.filter((v) => v.rowNumber > 1).map((v) => (
+                  <div key={v.rowNumber} className="flex items-start gap-3 px-3 py-2 text-xs">
+                    <span className="font-mono text-muted-foreground w-10 shrink-0">#{v.rowNumber}</span>
+                    {v.ok ? (
+                      <>
+                        <Badge variant="outline" className="border-emerald-500/40 text-emerald-300 bg-emerald-500/10 shrink-0">OK</Badge>
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{v.summary?.studentName} - {v.summary?.programTitle}</div>
+                          <div className="text-muted-foreground truncate">
+                            {v.summary?.studentEmail ?? "no email"} · {v.summary?.showPublicly ? "public" : "gated"}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <Badge variant="outline" className="border-rose-500/40 text-rose-300 bg-rose-500/10 shrink-0">SKIP</Badge>
+                        <div className="text-rose-300/90 min-w-0">{v.error}</div>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Commit results */}
+          {bulkResult && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+              <div className="text-sm font-medium mb-2">
+                Issued {bulkResult.created} certificate{bulkResult.created === 1 ? "" : "s"}
+                {bulkResult.emailFailed ? ` - ${bulkResult.emailFailed} credential email${bulkResult.emailFailed === 1 ? "" : "s"} failed (use Resend on each row)` : ""}
+              </div>
+              <div className="max-h-48 overflow-y-auto space-y-1">
+                {bulkResult.results.map((r) => (
+                  <div key={r.rowNumber} className="flex items-center gap-2 text-xs">
+                    <span className="font-mono text-muted-foreground w-10 shrink-0">#{r.rowNumber}</span>
+                    {r.ok ? (
+                      <span className="font-mono text-emerald-300">{r.certificateId}{r.email?.ok ? " - emailed" : r.email?.skipped === "no-email" ? " - no email on record" : ""}</span>
+                    ) : (
+                      <span className="text-rose-300">{r.error}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

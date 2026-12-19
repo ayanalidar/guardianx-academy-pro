@@ -2090,6 +2090,12 @@ model Order {
   purpose       String  @default("COURSE") // COURSE | QUIZ_CERT | INTERNSHIP
   quizAttemptId String? // linked QuizAttempt (when purpose = QUIZ_CERT)
   internshipId  String? // plain Internship.id reference (no FK) when purpose = INTERNSHIP
+  // Razorpay refund auto-log (webhook refund.processed): JSON snapshot
+  // { refundId, paymentId, amount (paise), currency, notes, processedAt }.
+  // Nullable - untouched orders carry no refund. The prod column is
+  // self-healed at runtime by src/lib/refunds-bootstrap.ts (no db push
+  // runs on Vercel - house pattern, see internships-bootstrap).
+  refundInfo String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
