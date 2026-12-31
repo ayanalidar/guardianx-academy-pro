@@ -1194,7 +1194,13 @@ export function buildScoreCardHTML(
   .chipx.green { color: #86EFAC; border: 0.5pt solid rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.10); }
   .chipx.red { color: #FCA5A5; border: 0.5pt solid rgba(225, 29, 46, 0.55); background: rgba(225, 29, 46, 0.12); }
 
-  .content { position: absolute; inset: 14mm 18mm 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .content {
+    /* Bottom safe area: hexband (33.5mm) + verification strip (14-30mm) are
+       absolute; flowing content must stop above them instead of overlapping. */
+    position: absolute; inset: 14mm 18mm 38mm; min-height: 0; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+  }
+  .content > * { flex-shrink: 0; }
   .logo-ring {
     width: 16mm; height: 16mm; border-radius: 50%;
     border: 0.8pt solid ${A.gold}; background: rgba(255, 255, 255, 0.05);
@@ -1206,7 +1212,7 @@ export function buildScoreCardHTML(
   .brand { font-family: ${MONO_STACK}; font-size: 7.5pt; letter-spacing: 0.34em; color: rgba(250, 247, 245, 0.62); margin-top: 2.4mm; }
   .terminal {
     font-family: ${MONO_STACK}; font-size: 6.4pt; letter-spacing: 0.14em;
-    color: rgba(250, 247, 245, 0.62); margin-top: 1.8mm; white-space: nowrap; overflow: hidden;
+    color: rgba(250, 247, 245, 0.62); margin-top: 1.8mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     max-width: 150mm;
   }
   .terminal b { color: ${A.gold}; font-weight: 700; }
@@ -1219,13 +1225,13 @@ export function buildScoreCardHTML(
   .recipient {
     font-family: ${SCRIPT_STACK}; font-style: italic; font-weight: 600;
     font-size: 10.5mm; line-height: 1.2; color: #FAF7F5;
-    margin-top: 2mm; max-width: 160mm;
+    margin-top: 2mm; max-width: 160mm; overflow-wrap: anywhere;
   }
   .grad-rule {
     width: 52%; height: 0.8mm; border-radius: 1mm; margin: 2.8mm auto 0;
     background: linear-gradient(90deg, #E11D2E, #F59E0B, #FF5A4E); opacity: 0.9;
   }
-  .meta-line { font-family: ${MONO_STACK}; font-size: 7pt; letter-spacing: 0.18em; color: rgba(250, 247, 245, 0.62); text-transform: uppercase; margin-top: 3mm; white-space: nowrap; overflow: hidden; max-width: 160mm; }
+  .meta-line { font-family: ${MONO_STACK}; font-size: 7pt; letter-spacing: 0.18em; color: rgba(250, 247, 245, 0.62); text-transform: uppercase; margin-top: 3mm; line-height: 1.5; max-width: 160mm; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 
   .score-band { margin-top: 5mm; }
   .score-big { font-family: ${MONO_STACK}; font-size: 27pt; font-weight: 700; letter-spacing: 0.08em; color: #F59E0B; line-height: 1; }
@@ -1235,18 +1241,18 @@ export function buildScoreCardHTML(
   .domains-kicker { font-family: ${MONO_STACK}; font-size: 7pt; letter-spacing: 0.3em; color: rgba(250, 247, 245, 0.62); text-transform: uppercase; text-align: center; margin-bottom: 3.4mm; }
   .drow { margin-bottom: 3.4mm; }
   .drow-top { display: flex; align-items: baseline; justify-content: space-between; gap: 4mm; margin-bottom: 1.2mm; }
-  .dname { font-family: ${MONO_STACK}; font-size: 7pt; letter-spacing: 0.16em; text-transform: uppercase; color: #FAF7F5; }
+  .dname { font-family: ${MONO_STACK}; font-size: 7pt; letter-spacing: 0.16em; text-transform: uppercase; color: #FAF7F5; min-width: 0; overflow-wrap: anywhere; }
   .dresult { font-family: ${MONO_STACK}; font-size: 6.4pt; letter-spacing: 0.1em; color: rgba(250, 247, 245, 0.62); white-space: nowrap; }
   .dresult i { font-style: normal; }
   .dbar { height: 2.2mm; border-radius: 2mm; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
   .dfill { height: 100%; border-radius: 2mm; background: linear-gradient(90deg, #E11D2E, #F59E0B); }
 
   .hl-row { width: 100%; display: flex; gap: 5mm; margin-top: 2mm; }
-  .hl { flex: 1; border-radius: 2.5mm; padding: 3mm 4mm; text-align: left; }
+  .hl { flex: 1; min-width: 0; border-radius: 2.5mm; padding: 3mm 4mm; text-align: left; }
   .hl-strong { border: 0.5pt solid rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.07); }
   .hl-focus { border: 0.5pt solid rgba(225, 29, 46, 0.45); background: rgba(225, 29, 46, 0.08); }
   .hl-label { font-family: ${MONO_STACK}; font-size: 5.8pt; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(250, 247, 245, 0.62); margin-bottom: 1.2mm; }
-  .hl-name { font-size: 11pt; font-weight: 700; color: #FAF7F5; }
+  .hl-name { font-size: 11pt; font-weight: 700; color: #FAF7F5; overflow-wrap: anywhere; }
   .hl-sub { font-family: ${MONO_STACK}; font-size: 6.4pt; letter-spacing: 0.1em; color: rgba(250, 247, 245, 0.62); margin-top: 1mm; }
 
   .hexband {
@@ -1504,6 +1510,9 @@ export function buildVerifyReportHTML(
     : `<div class="wm">${shieldWatermarkSvg(A.wm)}</div>`
 
   const gradeSizeClass = grade.length <= 6 ? "grade-xl" : grade.length <= 16 ? "grade-lg" : "grade-md"
+  // Very long candidate names get a smaller script size so the hero block
+  // never consumes the room the record grid / projects / skills need.
+  const recipientSizeClass = String(data.candidateName ?? "").trim().length > 34 ? " recipient-md" : ""
   const gradeSub = [
     isCourse ? (scoreNum != null ? `final score ${scoreNum}/100` : "final score") : "final grade",
     isCourse ? (hours ? `${hours}-hour program` : null) : weeks ? `${weeks}-week program` : null,
@@ -1590,7 +1599,18 @@ export function buildVerifyReportHTML(
   .chipx.green { color: #86EFAC; border: 0.5pt solid rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.10); }
   .chipx.red { color: #FCA5A5; border: 0.5pt solid rgba(225, 29, 46, 0.55); background: rgba(225, 29, 46, 0.12); }
 
-  .content { position: absolute; inset: 13mm 18mm 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .content {
+    /* Bottom safe area: the hexband (33.5mm) and the QR verification strip
+       (14-30mm) are absolutely positioned, so the flowing content must stop
+       above them. Extreme payloads now clip HERE instead of overlapping the
+       verification band (the bug behind overlapping report boxes). */
+    position: absolute; inset: 13mm 18mm 38mm; min-height: 0; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+  }
+  /* Never squeeze blocks to fit: flex-shrink would silently collapse the
+     overflow-hidden terminal/meta-line to zero height on overflowing
+     payloads. Overflow must degrade as a clean bottom clip instead. */
+  .content > * { flex-shrink: 0; }
   .logo-ring {
     width: 14mm; height: 14mm; border-radius: 50%;
     border: 0.8pt solid ${A.gold}; background: rgba(255, 255, 255, 0.05);
@@ -1602,7 +1622,7 @@ export function buildVerifyReportHTML(
   .brand { font-family: ${MONO_STACK}; font-size: 7pt; letter-spacing: 0.34em; color: rgba(250, 247, 245, 0.62); margin-top: 2mm; }
   .terminal {
     font-family: ${MONO_STACK}; font-size: 6.2pt; letter-spacing: 0.14em;
-    color: rgba(250, 247, 245, 0.62); margin-top: 1.5mm; white-space: nowrap; overflow: hidden;
+    color: rgba(250, 247, 245, 0.62); margin-top: 1.5mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     max-width: 150mm;
   }
   .terminal b { color: ${A.gold}; font-weight: 700; }
@@ -1615,13 +1635,18 @@ export function buildVerifyReportHTML(
   .recipient {
     font-family: ${SCRIPT_STACK}; font-style: italic; font-weight: 600;
     font-size: 8.5mm; line-height: 1.2; color: #FAF7F5;
-    margin-top: 1.6mm; max-width: 160mm;
+    margin-top: 1.6mm; max-width: 160mm; overflow-wrap: anywhere;
   }
+  /* Long candidate names drop to a smaller script so the hero block stays
+     compact and the record grid / projects / skills keep their room. */
+  .recipient-md { font-size: 6.2mm; }
   .grad-rule {
     width: 52%; height: 0.8mm; border-radius: 1mm; margin: 2.2mm auto 0;
     background: linear-gradient(90deg, #E11D2E, #F59E0B, #FF5A4E); opacity: 0.9;
   }
-  .meta-line { font-family: ${MONO_STACK}; font-size: 6.6pt; letter-spacing: 0.18em; color: rgba(250, 247, 245, 0.62); text-transform: uppercase; margin-top: 2.4mm; white-space: nowrap; overflow: hidden; max-width: 164mm; }
+  /* Wraps to 2 lines instead of hard-clipping mid-word (nowrap clipped
+     "24-WEEK PROGRA…" at the page edge on long program titles). */
+  .meta-line { font-family: ${MONO_STACK}; font-size: 6.6pt; letter-spacing: 0.18em; color: rgba(250, 247, 245, 0.62); text-transform: uppercase; margin-top: 2.4mm; line-height: 1.5; max-width: 164mm; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 
   .grade-band { margin-top: 3.6mm; }
   .grade-big { font-family: ${MONO_STACK}; font-weight: 700; letter-spacing: 0.1em; color: #F59E0B; line-height: 1; }
@@ -1632,18 +1657,24 @@ export function buildVerifyReportHTML(
 
   .rgrid {
     width: 100%; margin-top: 4mm; text-align: left;
-    display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm 4mm;
+    /* minmax(0, 1fr) caps the track at half the sheet: with plain 1fr the
+       auto track minimum equals the widest nowrap value (a long college
+       name) and the right column overflowed past the page frame. */
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.6mm 4mm;
   }
-  .rcell { border: 0.5pt solid rgba(255, 255, 255, 0.14); border-radius: 2mm; padding: 1.4mm 2.6mm; background: rgba(255, 255, 255, 0.03); }
+  .rcell { border: 0.5pt solid rgba(255, 255, 255, 0.14); border-radius: 2mm; padding: 1.4mm 2.6mm; background: rgba(255, 255, 255, 0.03); min-width: 0; }
   .rlabel { font-family: ${MONO_STACK}; font-size: 5.2pt; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(250, 247, 245, 0.62); margin-bottom: 0.6mm; }
-  .rvalue { font-family: ${MONO_STACK}; font-size: 6.8pt; color: #FAF7F5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Values WRAP to 2 lines (ellipsis beyond) instead of a single nowrap line:
+     nowrap made the cell's content minimum as wide as the full string, which
+     blew the grid track past the sheet for long college / program names. */
+  .rvalue { font-family: ${MONO_STACK}; font-size: 6.8pt; line-height: 1.35; color: #FAF7F5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 
   .projects { width: 100%; margin-top: 4mm; text-align: left; }
   .projects-kicker { font-family: ${MONO_STACK}; font-size: 7pt; letter-spacing: 0.3em; color: rgba(250, 247, 245, 0.62); text-transform: uppercase; text-align: center; margin-bottom: 2.4mm; }
   .prow { border: 0.5pt solid rgba(255, 255, 255, 0.12); border-radius: 2mm; padding: 1.8mm 2.8mm; margin-bottom: 1.8mm; background: rgba(255, 255, 255, 0.02); }
   .prow-top { display: flex; align-items: baseline; gap: 2.2mm; }
   .pnum { font-family: ${MONO_STACK}; font-size: 6.6pt; font-weight: 700; color: ${A.gold}; flex-shrink: 0; }
-  .ptitle { font-family: ${MONO_STACK}; font-size: 7.4pt; letter-spacing: 0.06em; color: #FAF7F5; font-weight: 700; }
+  .ptitle { font-family: ${MONO_STACK}; font-size: 7.4pt; letter-spacing: 0.06em; color: #FAF7F5; font-weight: 700; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
   .pdesc {
     margin-top: 1mm; padding-left: 7mm;
     font-size: 8pt; line-height: 1.45; color: rgba(250, 247, 245, 0.78); text-align: left;
@@ -1655,8 +1686,11 @@ export function buildVerifyReportHTML(
   .skills-kicker { font-family: ${MONO_STACK}; font-size: 7pt; letter-spacing: 0.3em; color: rgba(250, 247, 245, 0.62); text-transform: uppercase; text-align: center; margin-bottom: 2.2mm; }
   .skill-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.4mm; }
   .skill {
+    /* Chips wrap long skill names inside the pill instead of pushing the
+       flex row past the sheet edge (nowrap min-width blowout). */
     font-family: ${MONO_STACK}; font-size: 5.8pt; letter-spacing: 0.12em;
-    padding: 1mm 2.2mm; border-radius: 6mm; white-space: nowrap;
+    padding: 1mm 2.2mm; border-radius: 6mm; white-space: normal; text-align: center;
+    max-width: 100%; overflow-wrap: anywhere; line-height: 1.4;
     color: #FDE68A; border: 0.5pt solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.08);
   }
   .skill-more { color: rgba(250, 247, 245, 0.62); border-color: rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.04); }
@@ -1706,7 +1740,7 @@ export function buildVerifyReportHTML(
 
     <div class="presented">
       <div class="presented-label">CANDIDATE</div>
-      <div class="recipient">${recipient}</div>
+      <div class="recipient${recipientSizeClass}">${recipient}</div>
       <div class="grad-rule"></div>
     </div>
 

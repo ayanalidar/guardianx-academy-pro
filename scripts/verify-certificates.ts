@@ -221,6 +221,57 @@ check("report: reg no", reportDoc, "reg. no. UDYAM-JK-03-0034470")
 check("report: verification strip", reportDoc, "Credential ID")
 check("report: no fabricated numeric score", reportDoc, /final score/, false)
 
+// ---------------------------------------------------------------------------
+// 6b. LARGE-TEXT OVERFLOW REGRESSION - long college / program / name values
+//     must wrap inside their boxes, never blow the grid past the page frame
+//     or overlap the hexband + QR verification strip. (Live bug: GXI-2026-
+//     701799 - "Rayat Bhara Institute of Engineering and Nanotechnology ,
+//     Hoshiarpur" pushed the COLLEGE cell past the sheet edge and clipped
+//     the meta line mid-word at "24-WEEK PROGRA".)
+// ---------------------------------------------------------------------------
+check("report: grid tracks capped at half the sheet", reportDoc, "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)")
+check("report: record cells cannot exceed their track", reportDoc, "background: rgba(255, 255, 255, 0.03); min-width: 0; }")
+check("report: record values wrap instead of nowrap", reportDoc, "font-size: 6.8pt; color: #FAF7F5; white-space: nowrap", false)
+check("report: long values clamp at 2 lines with anywhere wrap", reportDoc, /-webkit-line-clamp: 2[^]*overflow-wrap: anywhere/)
+check("report: content stops above hexband + QR strip", reportDoc, "inset: 13mm 18mm 38mm")
+check("report: content blocks never flex-squeezed to zero", reportDoc, ".content > * { flex-shrink: 0; }")
+check("report: meta line wraps instead of mid-word clip", reportDoc, "margin-top: 2.4mm; line-height: 1.5; max-width: 164mm; display: -webkit-box; -webkit-line-clamp: 2", true)
+check("report: skills chips wrap inside the pill", reportDoc, "border-radius: 6mm; white-space: normal; text-align: center;")
+check("report: long candidate names get a compact size", reportDoc, ".recipient-md")
+
+// long-text report: the exact failing live payload shape - the FULL college
+// name must be present (wrapped by CSS, not truncated in the HTML) and the
+// oversized name must carry the compact recipient class.
+const longReport = buildVerifyReportHTML(
+  {
+    kind: "direct",
+    credentialId: "GXI-TEST-REPORT-LONG",
+    candidateName: "PRITHVIRAJ CHAUHAN UNIVERITY INSTITUTE OF ENGINEERING AND TECHNOLOGY TANVIR KAUR",
+    grade: "A+",
+    issueDate: "2026-12-31T00:00:00.000Z",
+    verifyUrl: "https://academy.guardianx.cloud/verify/GXI-TEST-REPORT-LONG",
+    skills: ["Networking & Traffic Analysis", "Defensive Operations (Blue Team) — SIEM Engineering, Wazuh/Splunk Rule Authoring, Threat Hunting"],
+    projects: [{ title: "Deployed an isolated virtual network forwarding Windows, Linux, and firewall telemetry into a centralized SIEM (Wazuh/Splunk) with custom detection rules and alert dashboards.", description: "" }],
+    program: {
+      title: "Applied Cybersecurity Operations, Threat Detection & Vulnerability Assessment",
+      domain: null,
+      company: "GuardianX Academy",
+      collegeName: "Rayat Bhara Institute of Engineering and Nanotechnology , Hoshiarpur",
+      collegeCity: null,
+      durationWeeks: 24,
+      startDate: "2026-01-04T00:00:00.000Z",
+      endDate: "2026-06-07T00:00:00.000Z",
+      mentorName: "Satyam V Singh",
+      programDirector: "Aakash",
+      completed: true,
+    },
+  },
+  { logoPngDataUrl: logo, qrPngDataUrl: qr, logoDotsSvg: dots },
+)
+writeFileSync(`${OUT}/verify-report-long.html`, longReport)
+check("long report: full college name kept (CSS wraps it)", longReport, "Rayat Bhara Institute of Engineering and Nanotechnology , Hoshiarpur")
+check("long report: 80-char candidate name uses compact size", longReport, 'class="recipient recipient-md"')
+
 // short report (<= 6 projects) must NOT show the truncation note
 const shortReport = buildVerifyReportHTML(
   {
