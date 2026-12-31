@@ -14,8 +14,9 @@ import {
   Check, X, Calendar, Hash, Award, TrendingUp, Lock,
   User, BookOpen, Sparkles, Fingerprint, AlertTriangle,
   Search, Copy, BadgeCheck, FileCheck2, GraduationCap,
-  ScanLine, Clock, ExternalLink, Briefcase, Download, FileText,
+  ScanLine, Clock, ExternalLink, Briefcase, Download, FileText, ChevronDown, ImageIcon,
 } from "lucide-react"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { toast } from "sonner"
 import { downloadVerifyReportPDF } from "@/lib/certificate-pdf"
 
@@ -411,10 +412,10 @@ function VerifiedCard({
   // print the course report (course facts + curriculum + score band); direct
   // certificates print the certification report. One builder, three flavors.
   const [downloadingReport, setDownloadingReport] = React.useState(false)
-  async function downloadReport() {
+  async function downloadReport(format: "pdf" | "png" | "jpeg" = "pdf") {
     if (!isInternship && !isCourse) return
     setDownloadingReport(true)
-    toast.info("Preparing report PDF...")
+    toast.info(format === "pdf" ? "Preparing report PDF..." : "Preparing report image...")
     try {
       await downloadVerifyReportPDF({
         kind: isCourse ? "course" : cred.examType === "direct-certification" ? "direct" : "internship",
@@ -452,8 +453,12 @@ function VerifiedCard({
               programDirector: cred.internshipDetails?.programDirector ?? null,
               completed: cred.internshipDetails?.completed ?? true,
             },
-      })
-      toast.success("Report opened - use Save as PDF in the print dialog.")
+      }, { format })
+      toast.success(
+        format === "pdf"
+          ? "Report opened - use Save as PDF in the print dialog."
+          : `Report ${format.toUpperCase()} downloaded`
+      )
     } catch {
       toast.error("Could not prepare the report. Please try again.")
     } finally {
@@ -919,16 +924,42 @@ function VerifiedCard({
             <Copy className="h-3.5 w-3.5 mr-1.5" /> Copy share URL
           </Button>
           {(isInternship || isCourse) && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={downloadReport}
-              disabled={downloadingReport}
-              className="flex-1 min-w-[140px]"
-            >
-              <Download className="h-3.5 w-3.5 mr-1.5" />
-              {downloadingReport ? "Preparing..." : "Download report"}
-            </Button>
+            <div className="flex items-stretch flex-1 min-w-[140px]">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => downloadReport()}
+                disabled={downloadingReport}
+                className="flex-1 rounded-r-none"
+              >
+                <Download className="h-3.5 w-3.5 mr-1.5" />
+                {downloadingReport ? "Preparing..." : "Download report"}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={downloadingReport}
+                    className="rounded-l-none border-l-0 px-1.5"
+                    title="Choose a download format (PDF / PNG / JPG)"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => downloadReport("pdf")}>
+                    <FileText /> PDF document
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => downloadReport("png")}>
+                    <ImageIcon /> PNG image
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => downloadReport("jpeg")}>
+                    <ImageIcon /> JPG image
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           )}
           {cred.verificationUrl && (
             <Button

@@ -37,6 +37,13 @@ export type CertificatePdfTheme = "phantom" | "aurora" | "ivory" | "emerald"
 
 export interface CertificatePdfOptions {
   /**
+   * Output format. "pdf" (default) opens the browser print dialog (vector,
+   * best for printing). "png" | "jpeg" rasterize the SAME sheet into an
+   * image file download (crisp at 2x for LinkedIn / WhatsApp / Instagram
+   * sharing). The sheet content is identical either way.
+   */
+  format?: "pdf" | "png" | "jpeg"
+  /**
    * PNG data-URL of the GuardianX shield logo, drawn inside the 22mm gold
    * ring at top center. When omitted a vector shield monogram is drawn
    * instead (graceful fallback). Pass null to force the vector mark.
@@ -167,6 +174,11 @@ async function openCertificatePrintWindow(
     logoDotsSvg,
   })
 
+  const fmt = options.format ?? "pdf"
+  if (fmt !== "pdf") {
+    await downloadHtmlAsImage(html, `certificate-${cert.certificateId}`, fmt)
+    return
+  }
   openPrintWindow(html)
 }
 
@@ -188,6 +200,85 @@ function openPrintWindow(html: string) {
   }
 }
 
+export type CertificateImageFormat = "png" | "jpeg"
+
+/**
+ * Raster sink: render the SAME standalone sheet HTML into a hidden same-origin
+ * iframe, rasterize `body > .cert` with html2canvas-pro (understands the
+ * oklch/color-mix palette, radial gradients and data-URL images), and download
+ * it as an image file. Used by every document when options.format is png/jpeg.
+ */
+async function downloadHtmlAsImage(
+  html: string,
+  filenameBase: string,
+  kind: CertificateImageFormat,
+) {
+  const iframe = document.createElement("iframe")
+  iframe.setAttribute("aria-hidden", "true")
+  iframe.style.cssText =
+    "position:fixed;right:0;bottom:0;width:1180px;height:860px;opacity:0;pointer-events:none;border:0;z-index:-1;"
+  document.body.appendChild(iframe)
+  try {
+    const doc = iframe.contentDocument
+    if (!doc) throw new Error("Could not prepare the image render surface")
+    doc.open()
+    doc.write(html)
+    doc.close()
+
+    // Wait for the document, its data-URL images and fonts - bounded so a
+    // slow decode can never hang the download.
+    await new Promise<void>((resolve) => {
+      let settled = false
+      const finish = () => {
+        if (!settled) {
+          settled = true
+          resolve()
+        }
+      }
+      iframe.onload = finish
+      if (doc.readyState === "complete") finish()
+      setTimeout(finish, 3000)
+    })
+    await Promise.all(Array.from(doc.images).map((img) => img.decode().catch(() => {})))
+    try {
+      const fonts = (doc as unknown as { fonts?: { ready: Promise<unknown> } }).fonts
+      if (fonts?.ready) await Promise.race([fonts.ready, new Promise((r) => setTimeout(r, 1500))])
+    } catch {
+      /* older engines without document.fonts */
+    }
+
+    // Every sheet - certificate AND progress report - mounts as `body > .cert`.
+    const target = (doc.querySelector(".cert") as HTMLElement | null) ?? doc.body
+
+    const { default: html2canvas } = await import("html2canvas-pro")
+    const canvas = await html2canvas(target, {
+      scale: 2, // A4 sheet -> ~2250px wide; crisp for social sharing
+      useCORS: true,
+      logging: false,
+      backgroundColor: kind === "jpeg" ? "#ffffff" : null,
+    } as any)
+
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("Image encoding failed"))),
+        kind === "jpeg" ? "image/jpeg" : "image/png",
+        kind === "jpeg" ? 0.92 : undefined
+      )
+    )
+
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `${filenameBase}.${kind === "jpeg" ? "jpg" : "png"}`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+  } finally {
+    iframe.remove()
+  }
+}
+
 export async function downloadCertificatePDF(
   certificateId: string,
   options: CertificatePdfOptions = {},
@@ -206,7 +297,7 @@ export async function downloadCertificatePDF(
     await openCertificatePrintWindow(cert, options, verifyUrl)
   } catch (e: any) {
     console.error("[cert-pdf]", e)
-    alert("Failed to generate certificate PDF: " + e.message)
+    alert("Failed to generate the certificate: " + e.message)
   }
 }
 
@@ -257,7 +348,7 @@ export async function downloadInternshipCertificatePDF(
     await openCertificatePrintWindow(synthetic, options, verifyUrl)
   } catch (e: any) {
     console.error("[internship-cert-pdf]", e)
-    alert("Failed to generate certificate PDF: " + e.message)
+    alert("Failed to generate the certificate: " + e.message)
   }
 }
 
@@ -310,7 +401,7 @@ export async function downloadDirectCertificatePDF(
     await openCertificatePrintWindow(synthetic, options, verifyUrl)
   } catch (e: any) {
     console.error("[direct-cert-pdf]", e)
-    alert("Failed to generate certificate PDF: " + e.message)
+    alert("Failed to generate the certificate: " + e.message)
   }
 }
 
@@ -368,7 +459,7 @@ export async function downloadQuizCertificatePDF(
     await openCertificatePrintWindow(synthetic, options, verifyUrl)
   } catch (e: any) {
     console.error("[quiz-cert-pdf]", e)
-    alert("Failed to generate certificate PDF: " + e.message)
+    alert("Failed to generate the certificate: " + e.message)
   }
 }
 
@@ -438,16 +529,21 @@ export async function downloadScoreCardPDF(
       verifyUrl,
     }
 
-    openPrintWindow(
-      buildScoreCardHTML(card, {
-        logoPngDataUrl: logoPngDataUrl ?? null,
-        qrPngDataUrl: qrPngDataUrl ?? null,
-        logoDotsSvg: logoDotsSvg ?? null,
-      }),
-    )
+    const html = buildScoreCardHTML(card, {
+      logoPngDataUrl: logoPngDataUrl ?? null,
+      qrPngDataUrl: qrPngDataUrl ?? null,
+      logoDotsSvg: logoDotsSvg ?? null,
+    })
+
+    const fmt = options.format ?? "pdf"
+    if (fmt !== "pdf") {
+      await downloadHtmlAsImage(html, `scorecard-${card.credentialId}`, fmt)
+      return
+    }
+    openPrintWindow(html)
   } catch (e: any) {
     console.error("[score-card-pdf]", e)
-    alert("Failed to generate score card PDF: " + e.message)
+    alert("Failed to generate the score card: " + e.message)
   }
 }
 
@@ -1815,10 +1911,16 @@ export async function downloadVerifyReportPDF(
       { ...cred, verifyUrl },
       { logoPngDataUrl: logoPngDataUrl ?? null, qrPngDataUrl: qrPngDataUrl ?? null, logoDotsSvg }
     )
+
+    const fmt = options.format ?? "pdf"
+    if (fmt !== "pdf") {
+      await downloadHtmlAsImage(html, `progress-report-${cred.credentialId}`, fmt)
+      return
+    }
     openPrintWindow(html)
   } catch (e: any) {
     console.error("[verify-report-pdf]", e)
-    alert("Failed to generate the report PDF: " + e.message)
+    alert("Failed to generate the report: " + e.message)
   }
 }
 

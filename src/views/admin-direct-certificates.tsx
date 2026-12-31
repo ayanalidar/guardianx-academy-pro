@@ -36,6 +36,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
   Dialog,
   DialogContent,
@@ -45,6 +46,7 @@ import {
 import {
   Award, Plus, Loader2, Trash2, Copy, Search, Mail, Send, FileDown,
   Eye, EyeOff, Ban, RotateCcw, ShieldCheck, ScrollText, Upload, FileSpreadsheet, Pencil,
+  ChevronDown, FileText, Image as ImageIcon,
 } from "lucide-react"
 
 // ============================================================
@@ -514,24 +516,90 @@ export function AdminDirectCertsView() {
 
                   {/* actions */}
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <Button
-                      size="sm" variant="outline" className="gap-1.5"
-                      onClick={() => downloadDirectCertificatePDF(r.certificateId)}
-                      title="Download the certificate PDF (PHANTOM theme)"
-                    >
-                      <Award className="h-3 w-3" /> Certificate PDF
-                    </Button>
-                    <Button
-                      size="sm" variant="outline" className="gap-1.5"
-                      onClick={async () => {
-                        toast.info("Preparing report PDF...")
-                        await downloadVerifyReportPDF(toReportData(r))
-                        toast.success("Report opened - use Save as PDF in the print dialog.")
-                      }}
-                      title="Download the progress report PDF"
-                    >
-                      <FileDown className="h-3 w-3" /> Report PDF
-                    </Button>
+                    <div className="flex items-stretch">
+                      <Button
+                        size="sm" variant="outline" className="gap-1.5 rounded-r-none"
+                        onClick={() => downloadDirectCertificatePDF(r.certificateId)}
+                        title="Download the certificate PDF (PHANTOM theme)"
+                      >
+                        <Award className="h-3 w-3" /> Certificate
+                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="sm" variant="outline"
+                            className="rounded-l-none border-l-0 px-1.5"
+                            title="Choose a download format (PDF / PNG / JPG)"
+                          >
+                            <ChevronDown className="h-3 w-3" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => downloadDirectCertificatePDF(r.certificateId, { format: "pdf" })}>
+                            <FileText /> PDF document
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => downloadDirectCertificatePDF(r.certificateId, { format: "png" })}>
+                            <ImageIcon /> PNG image
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => downloadDirectCertificatePDF(r.certificateId, { format: "jpeg" })}>
+                            <ImageIcon /> JPG image
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                    <div className="flex items-stretch">
+                      <Button
+                        size="sm" variant="outline" className="gap-1.5 rounded-r-none"
+                        onClick={async () => {
+                          toast.info("Preparing report PDF...")
+                          await downloadVerifyReportPDF(toReportData(r))
+                          toast.success("Report opened - use Save as PDF in the print dialog.")
+                        }}
+                        title="Download the progress report PDF"
+                      >
+                        <FileDown className="h-3 w-3" /> Report
+                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="sm" variant="outline"
+                            className="rounded-l-none border-l-0 px-1.5"
+                            title="Choose a download format (PDF / PNG / JPG)"
+                          >
+                            <ChevronDown className="h-3 w-3" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onSelect={async () => {
+                              toast.info("Preparing report PDF...")
+                              await downloadVerifyReportPDF(toReportData(r), { format: "pdf" })
+                              toast.success("Report opened - use Save as PDF in the print dialog.")
+                            }}
+                          >
+                            <FileText /> PDF document
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={async () => {
+                              toast.info("Preparing report image...")
+                              await downloadVerifyReportPDF(toReportData(r), { format: "png" })
+                              toast.success("Report PNG downloaded")
+                            }}
+                          >
+                            <ImageIcon /> PNG image
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={async () => {
+                              toast.info("Preparing report image...")
+                              await downloadVerifyReportPDF(toReportData(r), { format: "jpeg" })
+                              toast.success("Report JPG downloaded")
+                            }}
+                          >
+                            <ImageIcon /> JPG image
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                     <Button
                       size="sm" variant="outline" className="gap-1.5"
                       onClick={() => openEdit(r)}

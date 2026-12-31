@@ -12,11 +12,12 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
   Award, Shield, Download, Share2, Calendar, CheckCircle2,
   Sparkles, ShieldCheck, ArrowRight, Hash, User, Target,
   Eye, QrCode, Lock, BadgeCheck, FileBadge,
-  Terminal, Fingerprint, Cpu, Binary, Linkedin,
+  Terminal, Fingerprint, Cpu, Binary, Linkedin, ChevronDown, FileText, ImageIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { QRCodeSVG } from "qrcode.react"
@@ -54,9 +55,12 @@ export function CertificatesView() {
 
   const certs = data?.certificates ?? []
 
-  async function download(cert: CertItem) {
-    toast.info("Preparing certificate PDF...")
-    await downloadCertificatePDF(cert.id)
+  type DocFormat = "pdf" | "png" | "jpeg"
+
+  async function download(cert: CertItem, format: DocFormat = "pdf") {
+    toast.info(format === "pdf" ? "Preparing certificate PDF..." : "Preparing certificate image...")
+    await downloadCertificatePDF(cert.id, { format })
+    if (format !== "pdf") toast.success(`Certificate ${format.toUpperCase()} downloaded`)
   }
 
   async function share(cert: CertItem) {
@@ -173,6 +177,7 @@ export function CertificatesView() {
                     onView={() => setPreviewCert(cert)}
                     onShare={() => share(cert)}
                     onDownload={() => download(cert)}
+                    onDownloadFormat={(f) => download(cert, f)}
                     onLinkedIn={() => addToLinkedIn(cert)}
                   />
                 </StaggerItem>
@@ -255,6 +260,7 @@ export function CertificatesView() {
         onOpenChange={(o) => { if (!o) setPreviewCert(null) }}
         onShare={() => previewCert && share(previewCert)}
         onDownload={() => previewCert && download(previewCert)}
+        onDownloadFormat={(f) => previewCert && download(previewCert, f)}
         onLinkedIn={() => previewCert && addToLinkedIn(previewCert)}
       />
     </div>
@@ -310,12 +316,14 @@ function CredentialCard({
   onView,
   onShare,
   onDownload,
+  onDownloadFormat,
   onLinkedIn,
 }: {
   cert: CertItem
   onView: () => void
   onShare: () => void
   onDownload: () => void
+  onDownloadFormat?: (format: "pdf" | "png" | "jpeg") => void
   onLinkedIn: () => void
 }) {
   const initials = cert.course.shortName.slice(0, 4).toUpperCase()
@@ -448,16 +456,41 @@ function CredentialCard({
               >
                 <Eye className="h-3.5 w-3.5" /> View
               </Button>
-              <MagneticButton strength={0.2}>
+              <div className="flex items-stretch">
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 gap-1.5 btn-premium border-amber-500/30 bg-amber-500/5 text-amber-200 hover:bg-amber-500/15 hover:text-amber-100"
+                  className="h-8 gap-1.5 btn-premium border-amber-500/30 bg-amber-500/5 text-amber-200 hover:bg-amber-500/15 hover:text-amber-100 rounded-r-none"
                   onClick={onDownload}
                 >
                   <Download className="h-3.5 w-3.5" /> PDF
                 </Button>
-              </MagneticButton>
+                {onDownloadFormat && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 rounded-l-none border-l-0 px-1.5 border-amber-500/30 bg-amber-500/5 text-amber-200 hover:bg-amber-500/15"
+                        title="Choose a download format (PDF / PNG / JPG)"
+                      >
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => onDownloadFormat("pdf")}>
+                        <FileText /> PDF document
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onDownloadFormat("png")}>
+                        <ImageIcon /> PNG image
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onDownloadFormat("jpeg")}>
+                        <ImageIcon /> JPG image
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -578,6 +611,7 @@ function CertificatePreviewModal({
   onOpenChange,
   onShare,
   onDownload,
+  onDownloadFormat,
   onLinkedIn,
 }: {
   cert: CertItem | null
@@ -585,6 +619,7 @@ function CertificatePreviewModal({
   onOpenChange: (open: boolean) => void
   onShare: () => void
   onDownload: () => void
+  onDownloadFormat?: (format: "pdf" | "png" | "jpeg") => void
   onLinkedIn: () => void
 }) {
   const { user } = useUser()
@@ -647,14 +682,41 @@ function CertificatePreviewModal({
             >
               <Linkedin className="h-3.5 w-3.5" /> Add to LinkedIn
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 btn-premium border-red-500/40 bg-red-500/10 text-red-200 hover:bg-red-500/20 hover:text-red-100"
-              onClick={onDownload}
-            >
-              <Download className="h-3.5 w-3.5" /> Download
-            </Button>
+            <div className="flex items-stretch">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 btn-premium border-red-500/40 bg-red-500/10 text-red-200 hover:bg-red-500/20 hover:text-red-100 rounded-r-none"
+                onClick={onDownload}
+              >
+                <Download className="h-3.5 w-3.5" /> Download
+              </Button>
+              {onDownloadFormat && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 rounded-l-none border-l-0 px-1.5 border-red-500/40 bg-red-500/10 text-red-200 hover:bg-red-500/20"
+                      title="Choose a download format (PDF / PNG / JPG)"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => onDownloadFormat("pdf")}>
+                      <FileText /> PDF document
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => onDownloadFormat("png")}>
+                      <ImageIcon /> PNG image
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => onDownloadFormat("jpeg")}>
+                      <ImageIcon /> JPG image
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
           </div>
         </div>
 

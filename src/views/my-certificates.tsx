@@ -28,10 +28,11 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Award, Target, Briefcase, BadgeCheck, FileText, ShieldCheck, Clock,
-  Copy, Check, ExternalLink, Download, Linkedin, Search, Lock,
+  Copy, Check, ExternalLink, Download, Linkedin, Search, Lock, ChevronDown, ImageIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
   downloadCertificatePDF,
   downloadInternshipCertificatePDF,
@@ -151,29 +152,36 @@ export function MyCertificatesView() {
     )
   }
 
-  async function download(row: WalletRow) {
+  type DocFormat = "pdf" | "png" | "jpeg"
+
+  async function download(row: WalletRow, format: DocFormat = "pdf") {
     try {
-      toast.info("Preparing certificate PDF...")
+      toast.info(format === "pdf" ? "Preparing certificate PDF..." : "Preparing certificate image...")
+      const opts = { format }
       switch (row.kind) {
         case "course":
-          await downloadCertificatePDF(row.id)
+          await downloadCertificatePDF(row.id, opts)
           break
         case "quiz":
-          if (row.credentialId) await downloadQuizCertificatePDF(row.credentialId)
+          if (row.credentialId) await downloadQuizCertificatePDF(row.credentialId, opts)
           break
         case "internship":
-          if (row.credentialId) await downloadInternshipCertificatePDF(row.credentialId)
+          if (row.credentialId) await downloadInternshipCertificatePDF(row.credentialId, opts)
           break
         case "direct":
-          if (row.credentialId) await downloadDirectCertificatePDF(row.credentialId)
+          if (row.credentialId) await downloadDirectCertificatePDF(row.credentialId, opts)
           break
         default:
           return
       }
-      toast.success("Certificate opened - choose \"Save as PDF\" to download")
+      toast.success(
+        format === "pdf"
+          ? "Certificate opened - choose \"Save as PDF\" to download"
+          : `Certificate ${format.toUpperCase()} downloaded`
+      )
     } catch (e) {
-      console.error("[my-certificates] PDF failed:", e)
-      toast.error("PDF download failed. Please try again.")
+      console.error("[my-certificates] download failed:", e)
+      toast.error("Download failed. Please try again.")
     }
   }
 
@@ -333,9 +341,33 @@ export function MyCertificatesView() {
                         </Button>
                       )}
                       {row.downloadable && (
-                        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => download(row)}>
-                          <Download className="h-3.5 w-3.5" aria-hidden /> PDF
-                        </Button>
+                        <div className="flex items-stretch">
+                          <Button size="sm" variant="outline" className="gap-1 rounded-r-none" onClick={() => download(row)}>
+                            <Download className="h-3.5 w-3.5" aria-hidden /> PDF
+                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                size="sm" variant="outline"
+                                className="rounded-l-none border-l-0 px-1"
+                                title="Choose a download format (PDF / PNG / JPG)"
+                              >
+                                <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => download(row, "pdf")}>
+                                <FileText /> PDF document
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => download(row, "png")}>
+                                <ImageIcon /> PNG image
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => download(row, "jpeg")}>
+                                <ImageIcon /> JPG image
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       )}
                       {row.linkedin && (
                         <Button
