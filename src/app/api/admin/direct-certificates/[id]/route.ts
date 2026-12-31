@@ -18,12 +18,14 @@ export const runtime = "nodejs"
  *       the id answers "not found" publicly (anti-enumeration).
  *   Editable: studentName, studentEmail, programTitle, collegeName,
  *       mentorName, durationWeeks, startDate, endDate, skills,
- *       projects, grade, score, remarks, programDirector.
- *       Editing the program re-binds the hash date? No - the hash
- *       covers certificateId|recordId|domain|issuedAt, none of which
- *       the editable fields touch. certificateId + verificationHash +
- *       certificateIssuedAt are NEVER editable here (certificate
- *       integrity).
+ *       projects, grade, score, remarks, programDirector, AND
+ *       certificateIssuedAt (the issue date printed on the certificate
+ *       + progress report). The issue date is part of the hash payload
+ *       (certificateId|recordId|domain|issuedAt), so editing it RE-BINDS
+ *       the verificationHash in the SAME update - verification recomputes
+ *       the hash from the row's own issuedAt and stays green. An empty
+ *       value never clears the date (every certificate must have one).
+ *       certificateId itself is NEVER editable (the verify address).
  * DELETE /api/admin/direct-certificates/[id] - remove the record.
  * ADMIN-only. Every mutation is audit-logged.
  * ============================================================ */
@@ -90,6 +92,18 @@ export const PATCH = withErrorHandler(async (req: NextRequest, { params }: { par
   if ((body as any).remarks !== undefined) data.remarks = strOrNull((body as any).remarks)?.slice(0, 400) ?? null
   if ((body as any).programDirector !== undefined) data.programDirector = strOrNull((body as any).programDirector)?.slice(0, 120) ?? null
   if ((body as any).showPublicly !== undefined) data.showPublicly = !!(body as any).showPublicly
+  // Issue date edit: a valid date is applied AND the tamper-evident hash is
+  // re-bound to the new date in the SAME update (the hash payload covers
+  // certificateId|recordId|domain|issuedAt - verification recomputes from the
+  // row's own issuedAt, so without the re-bind every verify would report
+  // tampered). Empty/invalid values are ignored - the date is never cleared.
+  if ((body as any).certificateIssuedAt !== undefined) {
+    const d = dateOrNull((body as any).certificateIssuedAt)
+    if (d) {
+      data.certificateIssuedAt = d
+      data.verificationHash = await generateDirectCertHash(existing.certificateId, existing.id, d)
+    }
+  }
   if ((body as any).status !== undefined) {
     const s = String((body as any).status)
     data.status = s === "revoked" ? "revoked" : "valid"
@@ -103,6 +117,10 @@ export const PATCH = withErrorHandler(async (req: NextRequest, { params }: { par
   await logAction(user.id ?? null, user.email ?? user.name ?? "admin", "direct-certificate.update", "directCertificate", id, {
     studentName: row.studentName,
     fields: Object.keys(data),
+    issuedAtChanged:
+      data.certificateIssuedAt !== undefined
+        ? { from: existing.certificateIssuedAt?.toISOString?.() ?? existing.certificateIssuedAt, to: row.certificateIssuedAt?.toISOString?.() ?? row.certificateIssuedAt, hashRebound: true }
+        : undefined,
     status: row.status,
     showPublicly: row.showPublicly,
   })

@@ -112,8 +112,8 @@ const EMPTY_FORM: IssueForm = {
   sendEmail: true,
 }
 
-/** Edit dialog reuses the issue form minus the send-email switch (resending is a separate, explicit action). */
-type EditForm = Omit<IssueForm, "sendEmail">
+/** Edit dialog reuses the issue form minus the send-email switch (resending is a separate, explicit action), plus the issue date. */
+type EditForm = Omit<IssueForm, "sendEmail"> & { certificateIssuedAt: string }
 
 const EMPTY_EDIT_FORM: EditForm = {
   studentName: "",
@@ -130,6 +130,7 @@ const EMPTY_EDIT_FORM: EditForm = {
   score: "",
   remarks: "",
   programDirector: "",
+  certificateIssuedAt: "",
   showPublicly: true,
 }
 
@@ -368,6 +369,7 @@ export function AdminDirectCertsView() {
       score: r.score != null ? String(r.score) : "",
       remarks: r.remarks ?? "",
       programDirector: r.programDirector ?? "",
+      certificateIssuedAt: r.certificateIssuedAt ? r.certificateIssuedAt.slice(0, 10) : "",
       showPublicly: r.showPublicly,
     })
     setEditResend(false)
@@ -779,8 +781,9 @@ export function AdminDirectCertsView() {
             </DialogTitle>
           </DialogHeader>
           <p className="text-xs text-muted-foreground -mt-1">
-            The certificate ID, tamper-evident hash and issue date <span className="text-foreground font-medium">never change</span>.
-            Content edits keep the credential verifiable at the same <span className="font-mono">/verify/&lt;id&gt;</span> link and are audit-logged.
+            The certificate ID <span className="text-foreground font-medium">never changes</span>. The issue date is
+            editable - the tamper-evident hash re-binds automatically so the credential stays verifiable at the same{" "}
+            <span className="font-mono">/verify/&lt;id&gt;</span> link. Every edit is audit-logged.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="text-sm space-y-1">
@@ -892,6 +895,14 @@ export function AdminDirectCertsView() {
                 value={editForm.remarks}
                 onChange={(e) => setEditForm({ ...editForm, remarks: e.target.value })}
                 placeholder="optional one-liner"
+              />
+            </label>
+            <label className="text-sm space-y-1">
+              <span className="text-muted-foreground">Issue date</span>
+              <Input
+                type="date"
+                value={editForm.certificateIssuedAt}
+                onChange={(e) => setEditForm({ ...editForm, certificateIssuedAt: e.target.value })}
               />
             </label>
             <label className="text-sm space-y-1">
