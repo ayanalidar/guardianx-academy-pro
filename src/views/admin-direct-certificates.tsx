@@ -13,7 +13,9 @@
  * Every row offers BOTH documents the admin promised:
  *   - Certificate PDF  (same PHANTOM sheet as internship certificates)
  *   - Progress Report  (same report builder the verify page uses)
- * plus Resend email, the showPublicly verification gate (off = the id
+ * plus Edit (re-opens every content field - certificateId, hash and
+ * issued date stay immutable, edits are audit-logged), Resend email,
+ * the showPublicly verification gate (off = the id
  * answers "not found" publicly), revoke/restore (a revoked certificate
  * still verifies - honestly showing REVOKED), and delete.
  *
@@ -42,7 +44,7 @@ import {
 } from "@/components/ui/dialog"
 import {
   Award, Plus, Loader2, Trash2, Copy, Search, Mail, Send, FileDown,
-  Eye, EyeOff, Ban, RotateCcw, ShieldCheck, ScrollText, Upload, FileSpreadsheet,
+  Eye, EyeOff, Ban, RotateCcw, ShieldCheck, ScrollText, Upload, FileSpreadsheet, Pencil,
 } from "lucide-react"
 
 // ============================================================
@@ -110,6 +112,27 @@ const EMPTY_FORM: IssueForm = {
   sendEmail: true,
 }
 
+/** Edit dialog reuses the issue form minus the send-email switch (resending is a separate, explicit action). */
+type EditForm = Omit<IssueForm, "sendEmail">
+
+const EMPTY_EDIT_FORM: EditForm = {
+  studentName: "",
+  studentEmail: "",
+  programTitle: "",
+  collegeName: "",
+  mentorName: "",
+  durationWeeks: "",
+  startDate: "",
+  endDate: "",
+  skills: "",
+  projectsDraft: "",
+  grade: "",
+  score: "",
+  remarks: "",
+  programDirector: "",
+  showPublicly: true,
+}
+
 const fmtDate = (iso: string | null) => {
   if (!iso) return "-"
   const d = new Date(iso)
@@ -157,6 +180,12 @@ export function AdminDirectCertsView() {
   const [search, setSearch] = React.useState("")
   const [issueOpen, setIssueOpen] = React.useState(false)
   const [form, setForm] = React.useState<IssueForm>(EMPTY_FORM)
+
+  // --- Edit dialog state (PATCH /[id]; certificateId, hash and issued date are immutable) ---
+  const [editOpen, setEditOpen] = React.useState(false)
+  const [editTarget, setEditTarget] = React.useState<DirectCert | null>(null)
+  const [editForm, setEditForm] = React.useState<EditForm>(EMPTY_EDIT_FORM)
+  const [editResend, setEditResend] = React.useState(false)
 
   // --- CSV bulk upload state (validate -> preview -> commit) ---
   const [bulkOpen, setBulkOpen] = React.useState(false)
@@ -212,6 +241,36 @@ export function AdminDirectCertsView() {
     mutationFn: async ({ id, data }: { id: string; data: Record<string, unknown> }) =>
       api<{ ok: boolean }>(`/api/admin/direct-certificates/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     onSuccess: invalidate,
+    onError: (e: any) => toast.error(e?.message ?? "Update failed"),
+  })
+
+  const saveEdit = useMutation({
+    mutationFn: async ({ id, data }: { id: string; resend?: boolean; data: Record<string, unknown> }) =>
+      api<{ ok: boolean; certificate: DirectCert }>(`/api/admin/direct-certificates/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: async (res, vars) => {
+      invalidate()
+      if (vars.resend) {
+        // Chained AFTER the edit on purpose: the endpoint early-returns on
+        // resendEmail:true, so edits + resend can never ride one request.
+        try {
+          const mail = await api<{ ok: boolean; email?: { ok?: boolean; error?: string; skipped?: string } }>(
+            `/api/admin/direct-certificates/${vars.id}`,
+            { method: "PATCH", body: JSON.stringify({ resendEmail: true }) }
+          )
+          if (mail.email?.ok) toast.success(`Certificate updated - credential re-emailed to ${res.certificate.studentEmail}`)
+          else toast.success("Certificate updated", { description: mail.email?.error ?? "Could not send the credential email - use Resend email on the row." })
+        } catch {
+          toast.success("Certificate updated", { description: "Could not send the credential email - use Resend email on the row." })
+        }
+      } else {
+        toast.success(`Certificate updated: ${res.certificate.certificateId}`)
+      }
+      setEditOpen(false)
+      setEditTarget(null)
+    },
     onError: (e: any) => toast.error(e?.message ?? "Update failed"),
   })
 
@@ -287,6 +346,48 @@ export function AdminDirectCertsView() {
     setBulkResult(null)
     setBulkSendEmail(true)
     if (bulkFileRef.current) bulkFileRef.current.value = ""
+  }
+
+  /** Hydrate the edit dialog from the row (ISO dates -> yyyy-mm-dd for <input type="date">). */
+  function openEdit(r: DirectCert) {
+    setEditTarget(r)
+    setEditForm({
+      studentName: r.studentName ?? "",
+      studentEmail: r.studentEmail ?? "",
+      programTitle: r.programTitle ?? "",
+      collegeName: r.collegeName ?? "",
+      mentorName: r.mentorName ?? "",
+      durationWeeks: r.durationWeeks != null ? String(r.durationWeeks) : "",
+      startDate: r.startDate ? r.startDate.slice(0, 10) : "",
+      endDate: r.endDate ? r.endDate.slice(0, 10) : "",
+      skills: (r.skills ?? []).join(", "),
+      projectsDraft: (r.projects ?? [])
+        .map((p) => [p.title, p.description].filter(Boolean).join(" | "))
+        .join("\n"),
+      grade: r.grade ?? "",
+      score: r.score != null ? String(r.score) : "",
+      remarks: r.remarks ?? "",
+      programDirector: r.programDirector ?? "",
+      showPublicly: r.showPublicly,
+    })
+    setEditResend(false)
+    setEditOpen(true)
+  }
+
+  function submitEdit() {
+    if (!editTarget) return
+    const lines = editForm.projectsDraft
+      .split("\n").map((l) => l.trim()).filter(Boolean)
+      .map((l) => {
+        const [title, ...rest] = l.split("|")
+        return { title: (title ?? "").trim(), description: rest.join("|").trim() }
+      })
+      .filter((p) => p.title)
+    saveEdit.mutate({
+      id: editTarget.id,
+      resend: editResend,
+      data: { ...editForm, projects: lines } as Record<string, unknown>,
+    })
   }
 
   const rows = React.useMemo(() => {
@@ -428,6 +529,13 @@ export function AdminDirectCertsView() {
                       title="Download the progress report PDF"
                     >
                       <FileDown className="h-3 w-3" /> Report PDF
+                    </Button>
+                    <Button
+                      size="sm" variant="outline" className="gap-1.5"
+                      onClick={() => openEdit(r)}
+                      title="Edit the certificate content (name, program, dates, skills...)"
+                    >
+                      <Pencil className="h-3 w-3" /> Edit
                     </Button>
                     {r.studentEmail && (
                       <Button
@@ -654,6 +762,174 @@ export function AdminDirectCertsView() {
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScrollText className="h-4 w-4" />}
               Issue certificate
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Edit dialog (PATCH /[id] - certificateId, hash and issued date immutable) ── */}
+      <Dialog open={editOpen} onOpenChange={(o) => { setEditOpen(o); if (!o) setEditTarget(null) }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 flex-wrap">
+              <Pencil className="h-5 w-5 text-amber-300" /> Edit certificate
+              {editTarget && (
+                <span className="font-mono text-xs text-violet-300 font-normal">{editTarget.certificateId}</span>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground -mt-1">
+            The certificate ID, tamper-evident hash and issue date <span className="text-foreground font-medium">never change</span>.
+            Content edits keep the credential verifiable at the same <span className="font-mono">/verify/&lt;id&gt;</span> link and are audit-logged.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="text-sm space-y-1">
+              <span className="text-muted-foreground">Student name *</span>
+              <Input
+                value={editForm.studentName}
+                onChange={(e) => setEditForm({ ...editForm, studentName: e.target.value })}
+                placeholder="e.g. ANANYA SHARMA"
+              />
+            </label>
+            <label className="text-sm space-y-1">
+              <span className="text-muted-foreground">Student email</span>
+              <Input
+                type="email"
+                value={editForm.studentEmail}
+                onChange={(e) => setEditForm({ ...editForm, studentEmail: e.target.value })}
+                placeholder="student@example.com"
+              />
+            </label>
+            <label className="text-sm space-y-1 sm:col-span-2">
+              <span className="text-muted-foreground">Program title *</span>
+              <Input
+                value={editForm.programTitle}
+                onChange={(e) => setEditForm({ ...editForm, programTitle: e.target.value })}
+                placeholder="e.g. VAPT Bootcamp / Cyber Security Workshop"
+              />
+            </label>
+            <label className="text-sm space-y-1">
+              <span className="text-muted-foreground">College / institution</span>
+              <Input
+                value={editForm.collegeName}
+                onChange={(e) => setEditForm({ ...editForm, collegeName: e.target.value })}
+                placeholder="optional"
+              />
+            </label>
+            <label className="text-sm space-y-1">
+              <span className="text-muted-foreground">Mentor</span>
+              <Input
+                value={editForm.mentorName}
+                onChange={(e) => setEditForm({ ...editForm, mentorName: e.target.value })}
+                placeholder="optional"
+              />
+            </label>
+            <label className="text-sm space-y-1">
+              <span className="text-muted-foreground">Duration (weeks)</span>
+              <Input
+                type="number" min={1} max={104}
+                value={editForm.durationWeeks}
+                onChange={(e) => setEditForm({ ...editForm, durationWeeks: e.target.value })}
+                placeholder="e.g. 4"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-sm space-y-1">
+                <span className="text-muted-foreground">Start date</span>
+                <Input
+                  type="date"
+                  value={editForm.startDate}
+                  onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })}
+                />
+              </label>
+              <label className="text-sm space-y-1">
+                <span className="text-muted-foreground">End date</span>
+                <Input
+                  type="date"
+                  value={editForm.endDate}
+                  onChange={(e) => setEditForm({ ...editForm, endDate: e.target.value })}
+                />
+              </label>
+            </div>
+            <label className="text-sm space-y-1">
+              <span className="text-muted-foreground">Grade</span>
+              <Input
+                value={editForm.grade}
+                onChange={(e) => setEditForm({ ...editForm, grade: e.target.value })}
+                placeholder="e.g. Outstanding / A+ (optional)"
+              />
+            </label>
+            <label className="text-sm space-y-1">
+              <span className="text-muted-foreground">Score (0-100)</span>
+              <Input
+                type="number" min={0} max={100}
+                value={editForm.score}
+                onChange={(e) => setEditForm({ ...editForm, score: e.target.value })}
+                placeholder="optional"
+              />
+            </label>
+            <label className="text-sm space-y-1 sm:col-span-2">
+              <span className="text-muted-foreground">Skills (comma-separated)</span>
+              <Input
+                value={editForm.skills}
+                onChange={(e) => setEditForm({ ...editForm, skills: e.target.value })}
+                placeholder="Network Scanning, Web VAPT, Report Writing"
+              />
+            </label>
+            <label className="text-sm space-y-1 sm:col-span-2">
+              <span className="text-muted-foreground">Projects delivered (one per line: Title | short description)</span>
+              <Textarea
+                rows={3}
+                value={editForm.projectsDraft}
+                onChange={(e) => setEditForm({ ...editForm, projectsDraft: e.target.value })}
+                placeholder={"Recon Lab Report | full recon of the practice range\nWeb App Pentest | OWASP top-10 assessment"}
+                className="font-mono text-xs"
+              />
+            </label>
+            <label className="text-sm space-y-1 sm:col-span-2">
+              <span className="text-muted-foreground">Remarks (shown on the verify card)</span>
+              <Input
+                value={editForm.remarks}
+                onChange={(e) => setEditForm({ ...editForm, remarks: e.target.value })}
+                placeholder="optional one-liner"
+              />
+            </label>
+            <label className="text-sm space-y-1">
+              <span className="text-muted-foreground">Program Director (signature)</span>
+              <Input
+                value={editForm.programDirector}
+                onChange={(e) => setEditForm({ ...editForm, programDirector: e.target.value })}
+                placeholder="default: GuardianX Academy"
+              />
+            </label>
+            <div className="flex items-end gap-6 pb-1">
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={editForm.showPublicly}
+                  onCheckedChange={(v) => setEditForm({ ...editForm, showPublicly: v })}
+                />
+                <span className="text-muted-foreground">Publicly verifiable</span>
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={editResend}
+                  onCheckedChange={setEditResend}
+                />
+                <span className="text-muted-foreground">Email the update</span>
+              </label>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 mt-2">
+            <Button variant="outline" onClick={() => { setEditOpen(false); setEditTarget(null) }} disabled={saveEdit.isPending}>
+              Cancel
+            </Button>
+            <Button
+              className="gap-2"
+              disabled={saveEdit.isPending || !editForm.studentName.trim() || !editForm.programTitle.trim()}
+              onClick={submitEdit}
+            >
+              {saveEdit.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
+              Save changes
             </Button>
           </div>
         </DialogContent>
