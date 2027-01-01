@@ -163,7 +163,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("[code-review] POST error:", err?.message)
     return NextResponse.json(
-      { error: err?.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     )
   }

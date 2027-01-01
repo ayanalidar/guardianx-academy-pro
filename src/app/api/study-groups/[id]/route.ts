@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { randomInt } from "crypto"
 import { db } from "@/lib/db"
 import { getCurrentUser } from "@/lib/session"
 
@@ -90,8 +91,9 @@ export async function PATCH(
   if (typeof body.isPrivate === "boolean") {
     data.isPrivate = body.isPrivate
     // If making private without a joinCode, generate one
+    // crypto-secure: CSPRNG via randomInt, same alphabet as the create path (audit fix C-10)
     if (body.isPrivate && !group.joinCode && !body.joinCode) {
-      data.joinCode = Math.random().toString(36).slice(2, 8).toUpperCase()
+      data.joinCode = Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[randomInt(32)]).join("")
     }
     if (!body.isPrivate) data.joinCode = null
   }

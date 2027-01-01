@@ -1,3 +1,5 @@
+import { randomInt } from "crypto"
+
 /**
  * Minimal CSV parser - handles quoted fields with embedded commas and
  * double-quote escaping. No external dependency.
@@ -75,13 +77,17 @@ export function isValidEmail(email: string): boolean {
   return EMAIL_RE.test(email.trim())
 }
 
-/** Generate a temporary password like `GX-A7K9PQ`. */
+/**
+ * Generate a temporary password like `GX-A7K9PQ`.
+ * crypto-secure: randomInt() draws from CSPRNG (audit follow-up to C-10 —
+ * Math.random() is a predictable PRNG and temp passwords gate real accounts).
+ */
 export function generateTempPassword(): string {
   // Avoid ambiguous characters (0/O, 1/I)
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
   let out = ""
   for (let i = 0; i < 6; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)]
+    out += chars[randomInt(chars.length)]
   }
   return `GX-${out}`
 }

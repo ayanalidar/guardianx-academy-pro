@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireAdmin, withErrorHandler, readJsonBody } from "@/lib/session"
-import { generateVerificationHash } from "@/lib/credentials"
+import { generateVerificationHash, generateCredentialId } from "@/lib/credentials"
 import { notifyCertificate } from "@/lib/notifications"
 import { sendEmail } from "@/lib/email"
 import { logAction } from "@/lib/audit"
@@ -24,8 +24,14 @@ export const runtime = "nodejs"
  * Auth: ADMIN (+ SUPER_ADMIN) via requireAdmin().
  */
 
+/**
+ * Credential ID via the house generator (crypto-secure CSPRNG, same family as
+ * cyber-quiz/internship/direct certificates). Audit follow-up: the old
+ * Date.now()+Math.random() id had ~20 bits of entropy from a predictable
+ * PRNG while GX- ids are public capability URLs on /verify.
+ */
 function newCertificateId(): string {
-  return `GX-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+  return generateCredentialId("GX")
 }
 
 export const GET = withErrorHandler(async () => {
@@ -124,20 +130,36 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
   const issued: { userId: string; student: string; email: string; certificateId: string }[] = []
 
   for (const u of users) {
-    const certificateId = newCertificateId()
-    const issuedAt = new Date()
-    const verificationHash = await generateVerificationHash(certificateId, u.id, courseId, issuedAt)
-    await db.certificate.create({
-      data: {
-        userId: u.id,
-        courseId,
-        certificateId,
-        score: 100,
-        issuedAt,
-        verificationHash,
-        templateId: defaultTemplate?.id ?? null,
-      },
-    })
+    // DB-unique retry: generateCredentialId draws 3 CSPRNG bytes per id
+    // (16.7M combos/year); a collision would throw P2002 on the unique
+    // certificateId, so retry a bounded number of times with a fresh id.
+    let certificateId = ""
+    let created: Awaited<ReturnType<typeof db.certificate.create>> | null = null
+    for (let attempt = 0; attempt < 3 && !created; attempt++) {
+      certificateId = newCertificateId()
+      const issuedAt = new Date()
+      const verificationHash = await generateVerificationHash(certificateId, u.id, courseId, issuedAt)
+      try {
+        created = await db.certificate.create({
+          data: {
+            userId: u.id,
+            courseId,
+            certificateId,
+            score: 100,
+            issuedAt,
+            verificationHash,
+            templateId: defaultTemplate?.id ?? null,
+          },
+        })
+      } catch (e: any) {
+        if (e?.code !== "P2002") throw e
+        created = null // id collision - regenerate and retry
+      }
+    }
+    if (!created) {
+      // Practically unreachable; fail this row loudly rather than silently.
+      throw new Error(`certificateId collision after 3 attempts (user ${u.id})`)
+    }
     // In-app notification + branded email with the credential ID
     try {
       await notifyCertificate(u.id, course.title, courseId)

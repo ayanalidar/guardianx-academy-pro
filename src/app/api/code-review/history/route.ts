@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     console.error("[code-review/history] GET error:", err?.message)
     return NextResponse.json(
-      { error: err?.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     )
   }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import bcrypt from "bcryptjs"
+import { randomInt } from "crypto"
 import { db } from "@/lib/db"
 import { getCurrentUser } from "@/lib/session"
 import { sendEmail } from "@/lib/email"
@@ -8,10 +9,11 @@ import { sendEmail } from "@/lib/email"
 export const runtime = "nodejs";
 
 
+// crypto-secure: CSPRNG via randomInt (Math.random is a predictable PRNG)
 function generateTempPassword(len = 10): string {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
   let out = ""
-  for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)]
+  for (let i = 0; i < len; i++) out += chars[randomInt(chars.length)]
   return out
 }
 

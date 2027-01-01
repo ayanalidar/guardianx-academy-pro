@@ -147,7 +147,7 @@ export async function POST(
   } catch (err: any) {
     console.error("[hiring/jobs/[id]/apply] POST error:", err?.message)
     return NextResponse.json(
-      { error: err?.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     )
   }

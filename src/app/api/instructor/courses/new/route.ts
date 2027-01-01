@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     console.error("[instructor/courses/new]", e)
     return NextResponse.json(
-      { error: e?.message || "Failed to create course" },
+      { error: "Failed to create course" },
       { status: 500 }
     )
   }

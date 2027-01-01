@@ -333,7 +333,10 @@ export async function sendEmailDetailed({
 
   const msg: OutgoingMessage = {
     to,
-    subject,
+    // Header-injection defense: subjects can embed user input (contact form,
+    // lead forms). Strip CR/LF so no transport can fold them into extra
+    // headers, and cap the length. Transports MIME-encode, but belt + braces.
+    subject: subject.replace(/[\r\n]+/g, " ").trim().slice(0, 300),
     html: html || (body ? brandedTextEmailShell(body) : ""),
     text: text || body || (html ? html.replace(/<[^>]*>/g, "") : ""),
     attachments,

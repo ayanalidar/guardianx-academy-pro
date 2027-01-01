@@ -55,7 +55,7 @@ export async function GET(
   } catch (err: any) {
     console.error("[interviews/[id]] GET error:", err?.message)
     return NextResponse.json(
-      { error: err?.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     )
   }
@@ -186,7 +186,7 @@ ${allAnswers
   } catch (err: any) {
     console.error("[interviews/[id]] POST error:", err?.message)
     return NextResponse.json(
-      { error: err?.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     )
   }

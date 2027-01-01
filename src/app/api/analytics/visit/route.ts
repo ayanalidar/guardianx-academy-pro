@@ -23,6 +23,27 @@ export const runtime = "nodejs"
 const VISITOR_ID_RE = /^[A-Za-z0-9_-]{8,64}$/
 const ONLINE_WINDOW_MS = 5 * 60 * 1000
 
+// Flood guard for the write path (GET aggregates stay open): a bot spraying
+// random visitorIds could inflate the public counter (today/online/total).
+// In-memory per-IP, same speed-bump class as the other public POST limits.
+const POST_WINDOW_MS = 60 * 1000
+const POST_MAX_PER_WINDOW = 30
+const postHits = new Map<string, { count: number; resetAt: number }>()
+
+function postRateLimited(ip: string): boolean {
+  const now = Date.now()
+  const entry = postHits.get(ip)
+  if (!entry || now > entry.resetAt) {
+    postHits.set(ip, { count: 1, resetAt: now + POST_WINDOW_MS })
+    if (postHits.size > 5000) {
+      for (const [k, v] of postHits) if (v.resetAt <= now) postHits.delete(k)
+    }
+    return false
+  }
+  entry.count++
+  return entry.count > POST_MAX_PER_WINDOW
+}
+
 // The displayed counter starts here (owner's estimate of pre-launch
 // traffic). It is applied ONCE via a frozen offset in SiteVisitMeta:
 //   offset = BASELINE_VISITORS - (real distinct visitors at first touch)
@@ -130,6 +151,10 @@ export async function handle(req: NextRequest, record: boolean) {
 }
 
 export async function POST(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown"
+  if (postRateLimited(ip)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 })
+  }
   return handle(req, true)
 }
 

@@ -261,7 +261,7 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     console.error("[jobs] GET error:", err?.message)
     return NextResponse.json(
-      { error: err?.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     )
   }
@@ -332,7 +332,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("[jobs] POST error:", err?.message)
     return NextResponse.json(
-      { error: err?.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     )
   }

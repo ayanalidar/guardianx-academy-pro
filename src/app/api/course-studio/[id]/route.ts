@@ -426,7 +426,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   } catch (e: any) {
     console.error("[course-studio/publish]", e)
     return NextResponse.json(
-      { error: e?.message || "Failed to publish course" },
+      { error: "Failed to publish course" },
       { status: 500 }
     )
   }
